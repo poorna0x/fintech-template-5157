@@ -51,6 +51,10 @@ describe('clampNearRadiusKm', () => {
     expect(clampNearRadiusKm(0.05)).toBe(0.05);
     expect(clampNearRadiusKm(80)).toBe(50);
   });
+
+  it('falls back to 100 m', () => {
+    expect(clampNearRadiusKm(Number.NaN)).toBe(0.1);
+  });
 });
 
 describe('buildLocationFilterExpression', () => {

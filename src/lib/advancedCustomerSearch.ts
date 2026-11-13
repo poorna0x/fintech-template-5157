@@ -131,7 +131,8 @@ const ID_IN_CHUNK = 100;
 const FETCH_PAGE_SIZE = 1000;
 const MAX_JOB_LOOKUP_ROWS = 20_000;
 
-export const DEFAULT_NEAR_RADIUS_KM = 2;
+/** 100 m. Nearby search starts here until the user picks another radius. */
+export const DEFAULT_NEAR_RADIUS_KM = 0.1;
 export const MAX_NEAR_RADIUS_KM = 50;
 /** 50 m, 100 m, 200 m, then km steps. */
 export const NEAR_RADIUS_PRESETS_KM = [0.05, 0.1, 0.2, 0.5, 1, 2, 3, 5, 10] as const;

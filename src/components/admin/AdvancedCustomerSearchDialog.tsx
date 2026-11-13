@@ -31,11 +31,16 @@ import { DatePicker } from '@/components/ui/date-picker';
 import {
   Search,
   Phone,
+  Copy,
   ExternalLink,
+  Map,
+  MapPin,
   RotateCcw,
   ChevronDown,
   ChevronsUpDown,
   Check,
+  FileText,
+  Image as ImageIcon,
   ArrowLeft,
   ArrowRight,
   Loader2,
@@ -139,12 +144,17 @@ function loadPersistedFilters(): AdvancedSearchFilters {
       typeof parsed.limit === 'number' && Number.isFinite(parsed.limit)
         ? Math.min(Math.max(Math.round(parsed.limit), 1), 500)
         : 200;
+    const savedRadius = parsed.nearRadiusKm;
+    const untouchedOldDefault =
+      !String(parsed.nearMapsLink ?? '').trim() &&
+      (savedRadius == null || savedRadius === '' || savedRadius === 2);
     return {
       ...EMPTY_FILTERS,
       ...parsed,
       brandSource,
       sort,
       limit,
+      nearRadiusKm: untouchedOldDefault ? DEFAULT_NEAR_RADIUS_KM : savedRadius,
       neverServiced: parsed.neverServiced === 'yes' ? 'yes' : '',
       matchMode: parsed.matchMode === 'any' ? 'any' : 'all',
       nearLat: null,
@@ -1156,7 +1166,10 @@ const AdvancedCustomerSearchDialog: React.FC<AdvancedCustomerSearchDialogProps> 
                 />
 
                 <div className="space-y-2.5 border-t pt-4">
-                  <p className="text-sm font-medium">Near a Maps pin</p>
+                  <p className="flex items-center gap-1.5 text-sm font-medium">
+                    <MapPin className="h-4 w-4 text-sky-700" />
+                    Near a Maps pin
+                  </p>
                   <Input
                     id="adv_near_maps"
                     aria-label="Google Maps link"
@@ -1183,13 +1196,13 @@ const AdvancedCustomerSearchDialog: React.FC<AdvancedCustomerSearchDialogProps> 
                       aria-label="Search radius"
                       type="text"
                       inputMode="text"
-                      placeholder="2 km"
+                      placeholder="100 m"
                       value={
                         radiusKmDraft != null
                           ? radiusKmDraft
                           : filters.nearRadiusKm === '' || filters.nearRadiusKm == null
                             ? ''
-                            : String(filters.nearRadiusKm)
+                            : formatNearRadiusLabel(Number(filters.nearRadiusKm))
                       }
                       onChange={(e) => {
                         const raw = e.target.value;
@@ -1968,29 +1981,33 @@ const ResultRow: React.FC<ResultRowProps> = ({
         </Button>
       </div>
 
-      <div className="grid grid-cols-4 border-t">
-        <Button type="button" variant="ghost" className="h-11 px-1 text-sm font-medium" onClick={onMap}>
+      <div className="grid grid-cols-4 gap-1.5 border-t pt-2">
+        <Button type="button" variant="outline" className="h-12 flex-col gap-0.5 px-1 text-[11px] font-medium" onClick={onMap}>
+          <Map className="h-4 w-4" />
           Map
         </Button>
         <Button
           type="button"
-          variant="ghost"
-          className="h-11 px-1 text-sm font-medium"
+          variant="outline"
+          className="h-12 flex-col gap-0.5 px-1 text-[11px] font-medium"
           onClick={onReport}
           disabled={reportLoading}
         >
-          {reportLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Report'}
+          {reportLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
+          Report
         </Button>
-        <Button type="button" variant="ghost" className="h-11 px-1 text-sm font-medium" onClick={onPhotos}>
+        <Button type="button" variant="outline" className="h-12 flex-col gap-0.5 px-1 text-[11px] font-medium" onClick={onPhotos}>
+          <ImageIcon className="h-4 w-4" />
           Photos
         </Button>
         <Button
           type="button"
-          variant="ghost"
-          className="h-11 px-1 text-sm font-medium"
+          variant="outline"
+          className="h-12 flex-col gap-0.5 px-1 text-[11px] font-medium"
           onClick={onCopyPhone}
           disabled={!phone}
         >
+          <Copy className="h-4 w-4" />
           Copy
         </Button>
       </div>
