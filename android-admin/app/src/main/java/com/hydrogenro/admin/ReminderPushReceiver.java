@@ -104,8 +104,7 @@ public class ReminderPushReceiver extends BroadcastReceiver {
             } catch (UnsupportedEncodingException e) {
                 encoded = message.replace(" ", "%20");
             }
-            Intent waIntent = new Intent(
-                Intent.ACTION_VIEW,
+            Intent waIntent = WhatsAppOpener.chooserIntent(
                 Uri.parse("https://wa.me/91" + phone + "?text=" + encoded)
             );
             PendingIntent waPending = PendingIntent.getActivity(

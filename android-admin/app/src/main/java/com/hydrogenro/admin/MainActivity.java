@@ -56,6 +56,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(DevicePrefsPlugin.class);
         registerPlugin(BiometricAuthPlugin.class);
         registerPlugin(LocationRiskPlugin.class);
+        registerPlugin(WhatsAppLinkPlugin.class);
         final SplashScreen splash = SplashScreen.installSplashScreen(this);
         splash.setKeepOnScreenCondition(() -> !bootUiReady.get() && !pageReady.get());
         splash.setOnExitAnimationListener(SplashScreenViewProvider::remove);
