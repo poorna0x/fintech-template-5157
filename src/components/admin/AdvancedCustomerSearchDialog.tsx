@@ -31,20 +31,16 @@ import { DatePicker } from '@/components/ui/date-picker';
 import {
   Search,
   Phone,
-  Copy,
   ExternalLink,
-  Map,
-  MapPin,
   RotateCcw,
   ChevronDown,
   ChevronsUpDown,
   Check,
-  FileText,
-  Image as ImageIcon,
   ArrowLeft,
   ArrowRight,
   Loader2,
   X,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -159,6 +155,19 @@ function loadPersistedFilters(): AdvancedSearchFilters {
   }
 }
 
+function structuredFiltersActive(f: AdvancedSearchFilters): boolean {
+  return Boolean(
+    f.brandContains?.trim() ||
+      f.modelContains?.trim() ||
+      (f.brandSource && f.brandSource !== 'either') ||
+      f.locationContains?.trim() ||
+      f.nearMapsLink?.trim() ||
+      f.serviceType ||
+      f.hasAMC ||
+      moreFiltersActive(f)
+  );
+}
+
 function moreFiltersActive(f: AdvancedSearchFilters): boolean {
   return Boolean(
     f.status ||
@@ -185,6 +194,10 @@ const FALLBACK_LEAD_SOURCES = [...LEGACY_LEAD_SOURCE_LABELS];
 const FALLBACK_SERVICE_SUB_TYPES = LEGACY_SERVICE_SUB_TYPE_LABELS.filter(
   (s) => s !== 'Other'
 );
+
+const FIELD_CONTROL = 'h-11 text-base sm:text-sm';
+const TAP =
+  'cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2';
 
 const formatLocation = (row: AdvancedSearchRow): string => {
   if (row.visible_address && row.visible_address.trim()) return row.visible_address.trim();
@@ -280,6 +293,9 @@ const AdvancedCustomerSearchDialog: React.FC<AdvancedCustomerSearchDialogProps> 
   const [lastSearchFingerprint, setLastSearchFingerprint] = useState<string | null>(null);
   const [results, setResults] = useState<AdvancedSearchRow[]>([]);
   const [showMore, setShowMore] = useState(() => moreFiltersActive(loadPersistedFilters()));
+  const [showFilters, setShowFilters] = useState(() =>
+    structuredFiltersActive(loadPersistedFilters())
+  );
   const [technicians, setTechnicians] = useState<TechOption[]>([]);
   const [technicianRows, setTechnicianRows] = useState<TechRow[]>([]);
   const [techsLoaded, setTechsLoaded] = useState(false);
@@ -373,6 +389,7 @@ const AdvancedCustomerSearchDialog: React.FC<AdvancedCustomerSearchDialogProps> 
     setNearResolvedLabel(null);
     setRadiusKmDraft(null);
     setShowMore(false);
+    setShowFilters(false);
     try {
       sessionStorage.removeItem(FILTERS_STORAGE_KEY);
     } catch {
@@ -843,12 +860,32 @@ const AdvancedCustomerSearchDialog: React.FC<AdvancedCustomerSearchDialogProps> 
     return n;
   }, [filters]);
 
+  const narrowCount = useMemo(() => {
+    let n = moreFilterCount;
+    if (filters.brandContains?.trim()) n += 1;
+    if (filters.modelContains?.trim()) n += 1;
+    if (filters.brandSource && filters.brandSource !== 'either') n += 1;
+    if (filters.locationContains?.trim()) n += 1;
+    if (filters.nearMapsLink?.trim()) n += 1;
+    if (filters.serviceType) n += 1;
+    if (filters.hasAMC) n += 1;
+    return n;
+  }, [filters, moreFilterCount]);
+
+  const canReset =
+    activeChips.length > 0 ||
+    hasSearched ||
+    (filters.sort != null && filters.sort !== 'last_service_desc');
+
   const busy = isSearching || isResolvingNear;
+
+  const radiusValue =
+    typeof filters.nearRadiusKm === 'number' ? filters.nearRadiusKm : DEFAULT_NEAR_RADIUS_KM;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="w-[calc(100vw-1rem)] sm:w-[92vw] md:max-w-4xl lg:max-w-5xl max-h-[92vh] overflow-hidden flex flex-col gap-0 p-0"
+        className="flex h-[100dvh] max-h-[100dvh] w-full max-w-[100vw] flex-col gap-0 overflow-hidden rounded-none p-0 sm:h-[min(92dvh,820px)] sm:max-h-[92dvh] sm:w-[min(96vw,40rem)] sm:max-w-[40rem] sm:rounded-xl"
         onPointerDownOutside={(e) => {
           const t = e.target as HTMLElement | null;
           if (
@@ -870,102 +907,148 @@ const AdvancedCustomerSearchDialog: React.FC<AdvancedCustomerSearchDialogProps> 
           }
         }}
       >
-        <DialogHeader className="shrink-0 px-4 sm:px-5 pt-4 pb-3 border-b space-y-1">
-          <DialogTitle className="flex items-center gap-2 text-base font-semibold tracking-tight">
-            <Search className="w-4 h-4 text-muted-foreground shrink-0" />
-            Advanced search
-          </DialogTitle>
-          <DialogDescription className="text-xs text-muted-foreground">
-            Search matches every word. Approx matches any word, including a slightly wrong spelling.
+        <DialogHeader className="shrink-0 space-y-1 border-b px-4 pb-3 pr-14 pt-[max(0.85rem,env(safe-area-inset-top))] text-left sm:px-5 sm:pt-4">
+          <DialogTitle className="text-lg font-semibold tracking-tight">Find customers</DialogTitle>
+          <DialogDescription className="text-sm text-muted-foreground">
+            Name, phone, area, brand, or model.
           </DialogDescription>
         </DialogHeader>
 
-        {/* Kept outside the scroller so Search stays on screen on a phone
-            after scrolling down to paste a Google Maps link. */}
-        <div className="shrink-0 px-4 sm:px-5 py-3 border-b space-y-2.5 bg-background">
-          <div className="flex flex-col sm:flex-row gap-2">
+        <div className="shrink-0 space-y-3 border-b bg-background px-4 py-3 sm:px-5">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               id="adv_free"
-              placeholder="Name, phone, ID, flat/house no, area, model…"
+              aria-label="Search customers"
+              placeholder="Name, phone, or area"
               value={filters.freeText ?? ''}
               onChange={(e) => update('freeText', e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') void handleSearch();
               }}
-              className="h-10 sm:flex-1"
+              className="h-12 pl-10 text-base"
               autoFocus={false}
             />
-            <div className="flex gap-2 shrink-0">
-              <Button
-                type="button"
-                onClick={() => void handleSearch({ matchMode: 'all' })}
-                disabled={busy}
-                className="h-10 flex-1 sm:flex-none sm:min-w-[7.5rem]"
-              >
-                {busy ? (
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                ) : (
-                  <Search className="w-4 h-4 mr-2" />
-                )}
-                {isResolvingNear
-                  ? 'Resolving…'
-                  : isSearching
-                    ? 'Searching…'
-                    : resultsStale && filters.matchMode !== 'any'
-                      ? 'Update'
-                      : 'Search'}
-              </Button>
-              <Button
-                type="button"
-                variant={filters.matchMode === 'any' ? 'secondary' : 'outline'}
-                onClick={() => void handleSearch({ matchMode: 'any' })}
-                disabled={busy}
-                className="h-10 px-3"
-                title="Any word matches, including a slightly wrong spelling"
-              >
-                {resultsStale && filters.matchMode === 'any' && !isSearching ? 'Update' : 'Approx'}
-              </Button>
+          </div>
+
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              onClick={() => void handleSearch()}
+              disabled={busy}
+              className="h-12 flex-1 bg-sky-700 text-base font-medium text-white hover:bg-sky-800"
+            >
+              {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Search className="mr-2 h-4 w-4" />}
+              {isResolvingNear ? 'Finding place…' : isSearching ? 'Searching…' : 'Search'}
+            </Button>
+            {canReset && (
               <Button
                 type="button"
                 variant="outline"
                 onClick={handleReset}
                 disabled={busy}
-                className="h-10 px-3"
-                title="Reset filters"
+                className="h-12 shrink-0 px-3"
+                title="Clear search"
               >
-                <RotateCcw className="w-4 h-4" />
-                <span className="sr-only sm:not-sr-only sm:ml-2">Reset</span>
+                <RotateCcw className="h-4 w-4 sm:mr-2" />
+                <span className="hidden sm:inline">Clear</span>
+                <span className="sr-only sm:hidden">Clear</span>
               </Button>
-            </div>
+            )}
           </div>
 
+          <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleSearch({ matchMode: 'all' })}
+              className={cn(
+                'h-10 rounded-lg text-sm font-medium transition-colors',
+                TAP,
+                (filters.matchMode ?? 'all') === 'all'
+                  ? 'bg-background text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
+              All words
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              title="Matches any word, including a close spelling"
+              onClick={() => void handleSearch({ matchMode: 'any' })}
+              className={cn(
+                'h-10 rounded-lg text-sm font-medium transition-colors',
+                TAP,
+                filters.matchMode === 'any'
+                  ? 'bg-background text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
+              Any word
+            </button>
+          </div>
+          {filters.matchMode === 'any' && (
+            <p className="text-xs text-muted-foreground">Matches any word, including a close spelling.</p>
+          )}
+
           {activeChips.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-2">
               {activeChips.map((chip) => (
                 <button
                   key={chip.key}
                   type="button"
                   onClick={chip.clear}
-                  className="inline-flex items-center gap-1 rounded-full border bg-muted/40 px-2.5 py-0.5 text-[11px] text-foreground/80 hover:bg-muted transition-colors cursor-pointer"
-                  title="Clear filter"
+                  className={cn(
+                    'inline-flex min-h-9 items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-3 text-xs font-medium text-sky-900 transition-colors hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-100 dark:hover:bg-sky-900',
+                    TAP
+                  )}
+                  title="Remove filter"
                 >
-                  <span className="max-w-[12rem] truncate">{chip.label}</span>
-                  <X className="w-3 h-3 shrink-0 opacity-60" />
+                  <span className="max-w-[14rem] truncate">{chip.label}</span>
+                  <X className="h-3.5 w-3.5 shrink-0 opacity-70" />
                 </button>
               ))}
             </div>
           )}
 
           {resultsStale && (
-            <p className="text-[11px] text-amber-700 dark:text-amber-400">
-              Filters changed — tap Update to search again.
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:bg-amber-950/50 dark:text-amber-100">
+              Filters changed. Search again to refresh the list.
             </p>
           )}
+
+          <button
+            type="button"
+            aria-expanded={showFilters}
+            onClick={() => {
+              setShowFilters((v) => !v);
+              scrollBodyRef.current?.scrollTo({ top: 0 });
+            }}
+            className={cn(
+              'flex h-12 w-full items-center justify-between rounded-xl border px-3.5 text-sm font-medium transition-colors',
+              TAP,
+              showFilters || narrowCount > 0
+                ? 'border-sky-200 bg-sky-50 text-sky-950 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-50'
+                : 'bg-background text-foreground hover:bg-muted/60'
+            )}
+          >
+            <span className="flex items-center gap-2">
+              <SlidersHorizontal className="h-4 w-4" />
+              Filters
+              {narrowCount > 0 && (
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-sky-700 px-1.5 text-[11px] font-semibold text-white">
+                  {narrowCount}
+                </span>
+              )}
+            </span>
+            <ChevronDown className={cn('h-4 w-4 transition-transform duration-200', showFilters && 'rotate-180')} />
+          </button>
         </div>
 
         <div
           ref={scrollBodyRef}
-          className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y"
           style={{
             overscrollBehavior: 'contain',
             WebkitOverflowScrolling: 'touch',
@@ -973,110 +1056,447 @@ const AdvancedCustomerSearchDialog: React.FC<AdvancedCustomerSearchDialogProps> 
           }}
           onWheel={(e) => e.stopPropagation()}
         >
-          <div className="px-4 sm:px-5 py-4 space-y-5">
-            {/* Core filters */}
-            <section className="space-y-3">
-              <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                Filters
-              </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                <Field label="Brand">
-                  <Input
-                    id="adv_brand"
-                    placeholder="e.g. livpure"
-                    value={filters.brandContains ?? ''}
-                    onChange={(e) => update('brandContains', e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') void handleSearch();
-                    }}
-                    className="h-9"
-                  />
-                </Field>
-                <Field label="Brand match">
-                  <Select
+          <div className="space-y-4 px-4 py-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-5">
+            {showFilters && (
+              <section className="space-y-4 rounded-2xl border bg-muted/30 p-3.5 sm:p-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <Field label="Brand">
+                    <Input
+                      id="adv_brand"
+                      placeholder="Livpure"
+                      value={filters.brandContains ?? ''}
+                      onChange={(e) => update('brandContains', e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') void handleSearch();
+                      }}
+                      className={FIELD_CONTROL}
+                    />
+                  </Field>
+                  <Field label="Model">
+                    <Input
+                      id="adv_model"
+                      placeholder="Grand Plus"
+                      value={filters.modelContains ?? ''}
+                      onChange={(e) => update('modelContains', e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') void handleSearch();
+                      }}
+                      className={FIELD_CONTROL}
+                      title="Matches brand and model together"
+                    />
+                  </Field>
+                </div>
+
+                {filters.brandContains?.trim() ? (
+                  <PillGroup
+                    label="Brand is on"
                     value={filters.brandSource ?? 'either'}
-                    onValueChange={(v) =>
-                      update('brandSource', v as AdvancedSearchFilters['brandSource'])
-                    }
-                  >
-                    <SelectTrigger className="h-9">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="either">Customer or jobs</SelectItem>
-                      <SelectItem value="customer">Customer only</SelectItem>
-                      <SelectItem value="jobs">Past jobs only</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </Field>
-                <Field label="Model">
-                  <Input
-                    id="adv_model"
-                    placeholder="e.g. Grand Plus"
-                    value={filters.modelContains ?? ''}
-                    onChange={(e) => update('modelContains', e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') void handleSearch();
-                    }}
-                    className="h-9"
-                    title="Matches brand and model together, including a label like Hydrogen RO - AquaSmart"
+                    options={[
+                      { value: 'either', label: 'Anywhere' },
+                      { value: 'customer', label: 'Customer' },
+                      { value: 'jobs', label: 'Past jobs' },
+                    ]}
+                    onChange={(v) => update('brandSource', v)}
                   />
-                </Field>
-                <Field label="Area / location">
+                ) : null}
+
+                <Field label="Area or address">
                   <Input
                     id="adv_location"
-                    placeholder="123, Kasavanahalli — flat no. is ok"
+                    placeholder="Kasavanahalli, or a flat number"
                     value={filters.locationContains ?? ''}
                     onChange={(e) => update('locationContains', e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') void handleSearch();
                     }}
-                    className="h-9"
-                    title="A comma means either place. Words in one name, like Rohan Upavan, must all match. Extra words like road/layout are ignored."
+                    className={FIELD_CONTROL}
+                    title="A comma means either place. Words in one name must all match."
                   />
                 </Field>
-                <Field label="Service type">
-                  <Select
-                    value={filters.serviceType || 'any'}
-                    onValueChange={(v) =>
-                      update('serviceType', v === 'any' ? '' : (v as 'RO' | 'SOFTENER'))
+
+                <PillGroup
+                  label="Service"
+                  value={filters.serviceType || 'any'}
+                  options={[
+                    { value: 'any', label: 'Any' },
+                    { value: 'RO', label: 'RO' },
+                    { value: 'SOFTENER', label: 'Softener' },
+                  ]}
+                  onChange={(v) => update('serviceType', v === 'any' ? '' : v)}
+                />
+                <PillGroup
+                  label="AMC"
+                  value={filters.hasAMC || 'any'}
+                  options={[
+                    { value: 'any', label: 'Any' },
+                    { value: 'yes', label: 'Active' },
+                    { value: 'no', label: 'No AMC' },
+                  ]}
+                  onChange={(v) => update('hasAMC', v === 'any' ? '' : v)}
+                />
+                <PillGroup
+                  label="History"
+                  value={filters.neverServiced === 'yes' ? 'yes' : 'any'}
+                  options={[
+                    { value: 'any', label: 'Any' },
+                    { value: 'yes', label: 'Never serviced' },
+                  ]}
+                  onChange={(v) => {
+                    if (v === 'yes') {
+                      setFilters((prev) => ({
+                        ...prev,
+                        neverServiced: 'yes',
+                        lastServiceFrom: '',
+                        lastServiceTo: '',
+                      }));
+                    } else {
+                      update('neverServiced', '');
                     }
+                  }}
+                />
+
+                <div className="space-y-2.5 border-t pt-4">
+                  <p className="text-sm font-medium">Near a Maps pin</p>
+                  <Input
+                    id="adv_near_maps"
+                    aria-label="Google Maps link"
+                    placeholder="Paste a Google Maps link"
+                    value={filters.nearMapsLink ?? ''}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setFilters((prev) => ({
+                        ...prev,
+                        nearMapsLink: value,
+                        nearLat: null,
+                        nearLng: null,
+                      }));
+                      setNearResolvedLabel(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') void handleSearch();
+                    }}
+                    className={FIELD_CONTROL}
+                  />
+                  <div className="relative">
+                    <Input
+                      id="adv_near_radius_km"
+                      aria-label="Search radius"
+                      type="text"
+                      inputMode="text"
+                      placeholder="2 km"
+                      value={
+                        radiusKmDraft != null
+                          ? radiusKmDraft
+                          : filters.nearRadiusKm === '' || filters.nearRadiusKm == null
+                            ? ''
+                            : String(filters.nearRadiusKm)
+                      }
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        if (raw !== '' && !/^[\d.\s]*[a-zA-Z]*$/.test(raw)) return;
+                        setRadiusKmDraft(raw);
+                        if (isNearRadiusDraft(raw)) {
+                          update('nearRadiusKm', '');
+                          return;
+                        }
+                        const parsed = parseNearRadiusKm(raw);
+                        if (parsed == null) return;
+                        update('nearRadiusKm', Math.min(parsed, MAX_NEAR_RADIUS_KM));
+                      }}
+                      onBlur={() => {
+                        const hadDraft = radiusKmDraft != null;
+                        const parsed =
+                          radiusKmDraft != null
+                            ? parseNearRadiusKm(radiusKmDraft)
+                            : typeof filters.nearRadiusKm === 'number'
+                              ? filters.nearRadiusKm
+                              : DEFAULT_NEAR_RADIUS_KM;
+                        const clamped = clampNearRadiusKm(
+                          parsed != null && Number.isFinite(parsed) ? parsed : DEFAULT_NEAR_RADIUS_KM
+                        );
+                        update('nearRadiusKm', clamped);
+                        setRadiusKmDraft(null);
+                        if (hadDraft) searchNearbyAfterRadiusChange(clamped);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') void handleSearch();
+                      }}
+                      className={cn(FIELD_CONTROL, 'pr-16')}
+                    />
+                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                      m or km
+                    </span>
+                  </div>
+                  <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+                    {NEAR_RADIUS_PRESETS_KM.map((km) => {
+                      const active = radiusValue === km && radiusKmDraft == null;
+                      return (
+                        <button
+                          key={km}
+                          type="button"
+                          onClick={() => {
+                            const alreadyActive = radiusValue === km && radiusKmDraft == null;
+                            update('nearRadiusKm', km);
+                            setRadiusKmDraft(null);
+                            if (alreadyActive && hasSearched) return;
+                            searchNearbyAfterRadiusChange(km);
+                          }}
+                          className={cn(
+                            'h-11 shrink-0 rounded-full px-3.5 text-sm font-medium transition-colors',
+                            TAP,
+                            active
+                              ? 'bg-sky-700 text-white'
+                              : 'bg-background text-foreground ring-1 ring-border hover:bg-muted'
+                          )}
+                        >
+                          {formatNearRadiusLabel(km)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {nearResolvedLabel ? (
+                    <p className="truncate text-sm text-muted-foreground">{nearResolvedLabel}</p>
+                  ) : null}
+                </div>
+
+                <div className="border-t pt-3">
+                  <button
+                    type="button"
+                    aria-expanded={showMore}
+                    onClick={() => setShowMore((v) => !v)}
+                    className={cn(
+                      'flex h-11 w-full items-center justify-between rounded-xl px-1 text-sm font-medium text-foreground',
+                      TAP
+                    )}
                   >
-                    <SelectTrigger className="h-9">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="any">Any</SelectItem>
-                      <SelectItem value="RO">RO</SelectItem>
-                      <SelectItem value="SOFTENER">Softener</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </Field>
-                <Field label="Active AMC">
-                  <Select
-                    value={filters.hasAMC || 'any'}
-                    onValueChange={(v) =>
-                      update('hasAMC', v === 'any' ? '' : (v as 'yes' | 'no'))
-                    }
-                  >
-                    <SelectTrigger className="h-9">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="any">Any</SelectItem>
-                      <SelectItem value="yes">Yes</SelectItem>
-                      <SelectItem value="no">No</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </Field>
-                <Field label="Sort">
+                    <span className="flex items-center gap-2">
+                      More filters
+                      {moreFilterCount > 0 && (
+                        <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-sky-700 px-1.5 text-[11px] font-semibold text-white">
+                          {moreFilterCount}
+                        </span>
+                      )}
+                    </span>
+                    <ChevronDown
+                      className={cn('h-4 w-4 transition-transform duration-200', showMore && 'rotate-180')}
+                    />
+                  </button>
+
+                  {showMore && (
+                    <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="sm:col-span-2">
+                        <PillGroup
+                          label="Status"
+                          value={filters.status || 'any'}
+                          options={[
+                            { value: 'any', label: 'Any' },
+                            { value: 'ACTIVE', label: 'Active' },
+                            { value: 'INACTIVE', label: 'Inactive' },
+                            { value: 'BLOCKED', label: 'Blocked' },
+                          ]}
+                          onChange={(v) => update('status', v === 'any' ? '' : v)}
+                        />
+                      </div>
+                      <PillGroup
+                        label="Pre-filter"
+                        value={filters.hasPrefilter || 'any'}
+                        options={[
+                          { value: 'any', label: 'Any' },
+                          { value: 'yes', label: 'Yes' },
+                          { value: 'no', label: 'No' },
+                        ]}
+                        onChange={(v) => update('hasPrefilter', v === 'any' ? '' : v)}
+                      />
+                      <PillGroup
+                        label="Google review"
+                        value={filters.hasGoogleReview || 'any'}
+                        options={[
+                          { value: 'any', label: 'Any' },
+                          { value: 'yes', label: 'Yes' },
+                          { value: 'no', label: 'No' },
+                        ]}
+                        onChange={(v) => update('hasGoogleReview', v === 'any' ? '' : v)}
+                      />
+                      <Field label="Service sub-type">
+                        <Select
+                          value={filters.serviceSubType || 'any'}
+                          onValueChange={(v) => update('serviceSubType', v === 'any' ? '' : v)}
+                        >
+                          <SelectTrigger className={FIELD_CONTROL}>
+                            <SelectValue placeholder="Any" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="any">Any</SelectItem>
+                            {serviceSubTypeOptions.map((s) => (
+                              <SelectItem key={s} value={s}>
+                                {s}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </Field>
+                      <Field label="Lead source">
+                        <Select
+                          value={filters.leadSource || 'any'}
+                          onValueChange={(v) => update('leadSource', v === 'any' ? '' : v)}
+                        >
+                          <SelectTrigger className={FIELD_CONTROL}>
+                            <SelectValue placeholder="Any" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="any">Any</SelectItem>
+                            {leadSourceOptions.map((s) => (
+                              <SelectItem key={s} value={s}>
+                                {s}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </Field>
+                      <Field label="Completed by">
+                        <CompletedByTechnicianPicker
+                          value={filters.completedByTechnicianId}
+                          options={technicians}
+                          loading={!techsLoaded && reportTechniciansLoading}
+                          onChange={(id) => update('completedByTechnicianId', id)}
+                        />
+                      </Field>
+                      <Field label="Max results">
+                        <Input
+                          id="adv_limit"
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          max={500}
+                          value={filters.limit ?? 200}
+                          onChange={(e) =>
+                            update('limit', Math.min(Math.max(parseInt(e.target.value || '0', 10) || 0, 1), 500))
+                          }
+                          className={FIELD_CONTROL}
+                        />
+                      </Field>
+                      <Field label="Bill from (₹)">
+                        <Input
+                          id="adv_bill_min"
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          placeholder="Any"
+                          value={filters.billMin === '' || filters.billMin == null ? '' : filters.billMin}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            update('billMin', raw === '' ? '' : Math.max(0, Number(raw) || 0));
+                          }}
+                          className={FIELD_CONTROL}
+                        />
+                      </Field>
+                      <Field label="Bill to (₹)">
+                        <Input
+                          id="adv_bill_max"
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          placeholder="Any"
+                          value={filters.billMax === '' || filters.billMax == null ? '' : filters.billMax}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            update('billMax', raw === '' ? '' : Math.max(0, Number(raw) || 0));
+                          }}
+                          className={FIELD_CONTROL}
+                        />
+                      </Field>
+                      <Field label="TDS from">
+                        <Input
+                          id="adv_tds_min"
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          placeholder="Any"
+                          value={filters.tdsMin === '' || filters.tdsMin == null ? '' : filters.tdsMin}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            update('tdsMin', raw === '' ? '' : Math.max(0, Number(raw) || 0));
+                          }}
+                          className={FIELD_CONTROL}
+                        />
+                      </Field>
+                      <Field label="TDS to">
+                        <Input
+                          id="adv_tds_max"
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          placeholder="Any"
+                          value={filters.tdsMax === '' || filters.tdsMax == null ? '' : filters.tdsMax}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            update('tdsMax', raw === '' ? '' : Math.max(0, Number(raw) || 0));
+                          }}
+                          className={FIELD_CONTROL}
+                        />
+                      </Field>
+                      <Field label="Last service from">
+                        <DatePicker
+                          className={cn('w-full', FIELD_CONTROL)}
+                          value={filters.lastServiceFrom || undefined}
+                          onChange={(v) => {
+                            update('lastServiceFrom', v || '');
+                            if (v) update('neverServiced', '');
+                          }}
+                          placeholder="Any date"
+                        />
+                      </Field>
+                      <Field label="Last service to">
+                        <DatePicker
+                          className={cn('w-full', FIELD_CONTROL)}
+                          value={filters.lastServiceTo || undefined}
+                          onChange={(v) => {
+                            update('lastServiceTo', v || '');
+                            if (v) update('neverServiced', '');
+                          }}
+                          placeholder="Any date"
+                        />
+                      </Field>
+                      <Field label="Customer since">
+                        <DatePicker
+                          className={cn('w-full', FIELD_CONTROL)}
+                          value={filters.createdSinceFrom || undefined}
+                          onChange={(v) => update('createdSinceFrom', v || '')}
+                          placeholder="From"
+                        />
+                      </Field>
+                      <Field label="Customer until">
+                        <DatePicker
+                          className={cn('w-full', FIELD_CONTROL)}
+                          value={filters.createdSinceTo || undefined}
+                          onChange={(v) => update('createdSinceTo', v || '')}
+                          placeholder="To"
+                        />
+                      </Field>
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
+
+            {!hasSearched && !showFilters && (
+              <p className="px-2 py-10 text-center text-sm leading-relaxed text-muted-foreground">
+                Search by name or phone. Open Filters for brand, area, AMC, or a nearby Maps pin.
+              </p>
+            )}
+
+            {hasSearched && (
+              <section ref={resultsAnchorRef} className="scroll-mt-2 space-y-3">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+                  <div>
+                    <h3 className="text-sm font-semibold">Results</h3>
+                    {headerStats && <p className="text-xs text-muted-foreground">{headerStats}</p>}
+                  </div>
                   <Select
                     value={filters.sort ?? 'last_service_desc'}
-                    onValueChange={(v) =>
-                      update('sort', v as AdvancedSearchFilters['sort'])
-                    }
+                    onValueChange={(v) => update('sort', v as AdvancedSearchFilters['sort'])}
                   >
-                    <SelectTrigger className="h-9">
+                    <SelectTrigger className={cn(FIELD_CONTROL, 'w-full sm:w-44')} aria-label="Sort results">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -1086,416 +1506,18 @@ const AdvancedCustomerSearchDialog: React.FC<AdvancedCustomerSearchDialogProps> 
                       <SelectItem value="distance_asc">Nearest first</SelectItem>
                     </SelectContent>
                   </Select>
-                </Field>
-              </div>
-            </section>
-
-            {/* Near Maps — compact */}
-            <section className="space-y-2.5">
-              <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground flex items-center gap-1.5">
-                <MapPin className="h-3 w-3" />
-                Nearby
-              </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-[1fr_7.5rem] gap-2">
-                <Input
-                  id="adv_near_maps"
-                  placeholder="Paste Google Maps link…"
-                  value={filters.nearMapsLink ?? ''}
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    setFilters((prev) => ({
-                      ...prev,
-                      nearMapsLink: value,
-                      nearLat: null,
-                      nearLng: null,
-                    }));
-                    setNearResolvedLabel(null);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') void handleSearch();
-                  }}
-                  className="h-9"
-                />
-                <div className="relative">
-                  <Input
-                    id="adv_near_radius_km"
-                    type="text"
-                    inputMode="text"
-                    placeholder="2 km"
-                    value={
-                      radiusKmDraft != null
-                        ? radiusKmDraft
-                        : filters.nearRadiusKm === '' || filters.nearRadiusKm == null
-                          ? ''
-                          : String(filters.nearRadiusKm)
-                    }
-                    onChange={(e) => {
-                      const raw = e.target.value;
-                      if (raw !== '' && !/^[\d.\s]*[a-zA-Z]*$/.test(raw)) return;
-                      setRadiusKmDraft(raw);
-                      if (isNearRadiusDraft(raw)) {
-                        update('nearRadiusKm', '');
-                        return;
-                      }
-                      const parsed = parseNearRadiusKm(raw);
-                      if (parsed == null) return;
-                      update('nearRadiusKm', Math.min(parsed, MAX_NEAR_RADIUS_KM));
-                    }}
-                    onBlur={() => {
-                      const hadDraft = radiusKmDraft != null;
-                      const parsed =
-                        radiusKmDraft != null
-                          ? parseNearRadiusKm(radiusKmDraft)
-                          : typeof filters.nearRadiusKm === 'number'
-                            ? filters.nearRadiusKm
-                            : DEFAULT_NEAR_RADIUS_KM;
-                      const clamped = clampNearRadiusKm(
-                        parsed != null && Number.isFinite(parsed)
-                          ? parsed
-                          : DEFAULT_NEAR_RADIUS_KM
-                      );
-                      update('nearRadiusKm', clamped);
-                      setRadiusKmDraft(null);
-                      if (hadDraft) searchNearbyAfterRadiusChange(clamped);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') void handleSearch();
-                    }}
-                    className="h-9 pr-12"
-                  />
-                  <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">
-                    m/km
-                  </span>
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-1">
-                {NEAR_RADIUS_PRESETS_KM.map((km) => {
-                  const active =
-                    (typeof filters.nearRadiusKm === 'number'
-                      ? filters.nearRadiusKm
-                      : DEFAULT_NEAR_RADIUS_KM) === km && radiusKmDraft == null;
-                  return (
-                    <button
-                      key={km}
-                      type="button"
-                      onClick={() => {
-                        const alreadyActive =
-                          (typeof filters.nearRadiusKm === 'number'
-                            ? filters.nearRadiusKm
-                            : DEFAULT_NEAR_RADIUS_KM) === km && radiusKmDraft == null;
-                        update('nearRadiusKm', km);
-                        setRadiusKmDraft(null);
-                        if (alreadyActive && hasSearched) return;
-                        searchNearbyAfterRadiusChange(km);
-                      }}
-                      className={cn(
-                        'rounded-md px-2 py-0.5 text-[11px] border transition-colors cursor-pointer',
-                        active
-                          ? 'border-foreground/20 bg-foreground text-background'
-                          : 'border-transparent bg-muted/60 text-muted-foreground hover:bg-muted'
-                      )}
-                    >
-                      {formatNearRadiusLabel(km)}
-                    </button>
-                  );
-                })}
-              </div>
-              {nearResolvedLabel ? (
-                <p className="text-[11px] text-muted-foreground truncate">{nearResolvedLabel}</p>
-              ) : null}
-            </section>
-
-            {/* More filters */}
-            <div>
-              <button
-                type="button"
-                onClick={() => setShowMore((v) => !v)}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-              >
-                <ChevronDown
-                  className={cn(
-                    'w-3.5 h-3.5 transition-transform duration-200',
-                    showMore && 'rotate-180'
-                  )}
-                />
-                More filters
-                {moreFilterCount > 0 && (
-                  <span className="ml-0.5 rounded-full bg-muted px-1.5 py-px text-[10px] tabular-nums text-foreground">
-                    {moreFilterCount}
-                  </span>
-                )}
-              </button>
-
-              {showMore && (
-                <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-3 border-t">
-                  <Field label="Status">
-                    <Select
-                      value={filters.status || 'any'}
-                      onValueChange={(v) =>
-                        update(
-                          'status',
-                          v === 'any' ? '' : (v as 'ACTIVE' | 'INACTIVE' | 'BLOCKED')
-                        )
-                      }
-                    >
-                      <SelectTrigger className="h-9">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="any">Any</SelectItem>
-                        <SelectItem value="ACTIVE">Active</SelectItem>
-                        <SelectItem value="INACTIVE">Inactive</SelectItem>
-                        <SelectItem value="BLOCKED">Blocked</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                  <Field label="Pre-filter">
-                    <Select
-                      value={filters.hasPrefilter || 'any'}
-                      onValueChange={(v) =>
-                        update('hasPrefilter', v === 'any' ? '' : (v as 'yes' | 'no'))
-                      }
-                    >
-                      <SelectTrigger className="h-9">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="any">Any</SelectItem>
-                        <SelectItem value="yes">Yes</SelectItem>
-                        <SelectItem value="no">No</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                  <Field label="Google review">
-                    <Select
-                      value={filters.hasGoogleReview || 'any'}
-                      onValueChange={(v) =>
-                        update('hasGoogleReview', v === 'any' ? '' : (v as 'yes' | 'no'))
-                      }
-                    >
-                      <SelectTrigger className="h-9">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="any">Any</SelectItem>
-                        <SelectItem value="yes">Yes</SelectItem>
-                        <SelectItem value="no">No</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                  <Field label="Service sub-type">
-                    <Select
-                      value={filters.serviceSubType || 'any'}
-                      onValueChange={(v) =>
-                        update('serviceSubType', v === 'any' ? '' : v)
-                      }
-                    >
-                      <SelectTrigger className="h-9">
-                        <SelectValue placeholder="Any" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="any">Any</SelectItem>
-                        {serviceSubTypeOptions.map((s) => (
-                          <SelectItem key={s} value={s}>
-                            {s}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                  <Field label="Lead source">
-                    <Select
-                      value={filters.leadSource || 'any'}
-                      onValueChange={(v) =>
-                        update('leadSource', v === 'any' ? '' : v)
-                      }
-                    >
-                      <SelectTrigger className="h-9">
-                        <SelectValue placeholder="Any" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="any">Any</SelectItem>
-                        {leadSourceOptions.map((s) => (
-                          <SelectItem key={s} value={s}>
-                            {s}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                  <Field label="Completed by">
-                    <CompletedByTechnicianPicker
-                      value={filters.completedByTechnicianId}
-                      options={technicians}
-                      loading={!techsLoaded && reportTechniciansLoading}
-                      onChange={(id) => update('completedByTechnicianId', id)}
-                    />
-                  </Field>
-                  <Field label="Bill min (₹)">
-                    <Input
-                      id="adv_bill_min"
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      placeholder="Any"
-                      value={filters.billMin === '' || filters.billMin == null ? '' : filters.billMin}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        update('billMin', raw === '' ? '' : Math.max(0, Number(raw) || 0));
-                      }}
-                      className="h-9"
-                    />
-                  </Field>
-                  <Field label="Bill max (₹)">
-                    <Input
-                      id="adv_bill_max"
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      placeholder="Any"
-                      value={filters.billMax === '' || filters.billMax == null ? '' : filters.billMax}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        update('billMax', raw === '' ? '' : Math.max(0, Number(raw) || 0));
-                      }}
-                      className="h-9"
-                    />
-                  </Field>
-                  <Field label="TDS min (ppm)">
-                    <Input
-                      id="adv_tds_min"
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      placeholder="Any"
-                      value={filters.tdsMin === '' || filters.tdsMin == null ? '' : filters.tdsMin}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        update('tdsMin', raw === '' ? '' : Math.max(0, Number(raw) || 0));
-                      }}
-                      className="h-9"
-                    />
-                  </Field>
-                  <Field label="TDS max (ppm)">
-                    <Input
-                      id="adv_tds_max"
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      placeholder="Any"
-                      value={filters.tdsMax === '' || filters.tdsMax == null ? '' : filters.tdsMax}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        update('tdsMax', raw === '' ? '' : Math.max(0, Number(raw) || 0));
-                      }}
-                      className="h-9"
-                    />
-                  </Field>
-                  <Field label="Max results">
-                    <Input
-                      id="adv_limit"
-                      type="number"
-                      inputMode="numeric"
-                      min={1}
-                      max={500}
-                      value={filters.limit ?? 200}
-                      onChange={(e) =>
-                        update(
-                          'limit',
-                          Math.min(Math.max(parseInt(e.target.value || '0', 10) || 0, 1), 500)
-                        )
-                      }
-                      className="h-9"
-                    />
-                  </Field>
-                  <Field label="Last service from">
-                    <DatePicker
-                      className="w-full"
-                      value={filters.lastServiceFrom || undefined}
-                      onChange={(v) => {
-                        update('lastServiceFrom', v || '');
-                        if (v) update('neverServiced', '');
-                      }}
-                      placeholder="Any"
-                    />
-                  </Field>
-                  <Field label="Last service to">
-                    <DatePicker
-                      className="w-full"
-                      value={filters.lastServiceTo || undefined}
-                      onChange={(v) => {
-                        update('lastServiceTo', v || '');
-                        if (v) update('neverServiced', '');
-                      }}
-                      placeholder="Any"
-                    />
-                  </Field>
-                  <Field label="Never serviced">
-                    <Select
-                      value={filters.neverServiced || 'any'}
-                      onValueChange={(v) => {
-                        if (v === 'yes') {
-                          setFilters((prev) => ({
-                            ...prev,
-                            neverServiced: 'yes',
-                            lastServiceFrom: '',
-                            lastServiceTo: '',
-                          }));
-                        } else {
-                          update('neverServiced', '');
-                        }
-                      }}
-                    >
-                      <SelectTrigger className="h-9">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="any">Any</SelectItem>
-                        <SelectItem value="yes">Yes</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                  <Field label="Customer since from">
-                    <DatePicker
-                      className="w-full"
-                      value={filters.createdSinceFrom || undefined}
-                      onChange={(v) => update('createdSinceFrom', v || '')}
-                      placeholder="Any"
-                    />
-                  </Field>
-                  <Field label="Customer since to">
-                    <DatePicker
-                      className="w-full"
-                      value={filters.createdSinceTo || undefined}
-                      onChange={(v) => update('createdSinceTo', v || '')}
-                      placeholder="Any"
-                    />
-                  </Field>
-                </div>
-              )}
-            </div>
-
-            {/* Results */}
-            {hasSearched && (
-              <section ref={resultsAnchorRef} className="space-y-3 border-t pt-4 scroll-mt-2">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                    Results
-                  </h3>
-                  {headerStats && (
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                      {headerStats}
-                    </span>
-                  )}
                 </div>
 
                 {results.length === 0 ? (
-                  <div className="rounded-lg border border-dashed py-10 text-center text-sm text-muted-foreground">
-                    No customers matched. Loosen a filter and try again.
+                  <div className="rounded-2xl border border-dashed px-4 py-12 text-center">
+                    <p className="text-sm font-medium">No customers matched</p>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Remove a filter, or switch to Any word for a looser match.
+                    </p>
                   </div>
                 ) : (
                   <>
-                    <div className="space-y-2">
+                    <div className="space-y-3">
                       {pageRows.map((row) => (
                         <ResultRow
                           key={row.id}
@@ -1507,68 +1529,62 @@ const AdvancedCustomerSearchDialog: React.FC<AdvancedCustomerSearchDialogProps> 
                           onReport={() => handleOpenReport(row)}
                           onPhotos={() => handleOpenInAdmin(row, 'photos')}
                           reportLoading={
-                            reportTechniciansLoading &&
-                            reportCustomer?.id === row.id &&
-                            !reportDialogOpen
+                            reportTechniciansLoading && reportCustomer?.id === row.id && !reportDialogOpen
                           }
                         />
                       ))}
                     </div>
 
-                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[11px] text-muted-foreground mr-1">Per page</span>
-                        {([25, 50, 100] as const).map((size) => (
-                          <button
-                            key={size}
-                            type="button"
-                            disabled={busy}
-                            onClick={() => {
-                              if (pageSize === size) return;
-                              const firstVisibleIndex = sliceStart;
-                              setPageSize(size);
-                              setPage(Math.floor(firstVisibleIndex / size) + 1);
-                            }}
-                            className={cn(
-                              'h-7 min-w-8 rounded-md px-2 text-xs tabular-nums transition-colors cursor-pointer',
-                              pageSize === size
-                                ? 'bg-foreground text-background'
-                                : 'text-muted-foreground hover:bg-muted'
-                            )}
-                          >
-                            {size}
-                          </button>
-                        ))}
-                      </div>
+                    <div className="flex items-center justify-between gap-3 pt-1">
+                      <Select
+                        value={String(pageSize)}
+                        onValueChange={(v) => {
+                          const size = Number(v) as 25 | 50 | 100;
+                          if (pageSize === size) return;
+                          const firstVisibleIndex = sliceStart;
+                          setPageSize(size);
+                          setPage(Math.floor(firstVisibleIndex / size) + 1);
+                        }}
+                        disabled={busy}
+                      >
+                        <SelectTrigger className={cn(FIELD_CONTROL, 'w-[8.5rem]')} aria-label="Results per page">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="25">25 / page</SelectItem>
+                          <SelectItem value="50">50 / page</SelectItem>
+                          <SelectItem value="100">100 / page</SelectItem>
+                        </SelectContent>
+                      </Select>
 
                       {totalPages > 1 && (
-                        <div className="flex items-center justify-center gap-2">
+                        <div className="flex items-center gap-2">
                           <Button
                             type="button"
                             variant="outline"
-                            size="sm"
-                            className="h-8"
+                            className="h-11 w-11 p-0"
                             disabled={safePage <= 1 || busy}
+                            aria-label="Previous page"
                             onClick={() => {
                               if (safePage > 1) setPage(safePage - 1);
                             }}
                           >
-                            <ArrowLeft className="h-3.5 w-3.5" />
+                            <ArrowLeft className="h-4 w-4" />
                           </Button>
-                          <span className="text-xs tabular-nums text-muted-foreground min-w-[4rem] text-center">
+                          <span className="min-w-[3.25rem] text-center text-sm tabular-nums text-muted-foreground">
                             {safePage} / {totalPages}
                           </span>
                           <Button
                             type="button"
                             variant="outline"
-                            size="sm"
-                            className="h-8"
+                            className="h-11 w-11 p-0"
                             disabled={safePage >= totalPages || busy}
+                            aria-label="Next page"
                             onClick={() => {
                               if (safePage < totalPages) setPage(safePage + 1);
                             }}
                           >
-                            <ArrowRight className="h-3.5 w-3.5" />
+                            <ArrowRight className="h-4 w-4" />
                           </Button>
                         </div>
                       )}
@@ -1714,6 +1730,7 @@ const AdvancedCustomerSearchDialog: React.FC<AdvancedCustomerSearchDialogProps> 
   );
 };
 
+
 function CompletedByTechnicianPicker({
   value,
   options,
@@ -1735,7 +1752,7 @@ function CompletedByTechnicianPicker({
           variant="outline"
           role="combobox"
           aria-expanded={open}
-          className="h-9 w-full justify-between px-3 font-normal"
+          className="h-11 w-full justify-between px-3 text-base font-normal sm:text-sm"
         >
           <span className="truncate text-left">
             {selected?.label || (loading ? 'Loading…' : 'Any')}
@@ -1748,7 +1765,7 @@ function CompletedByTechnicianPicker({
         align="start"
       >
         <Command>
-          <CommandInput placeholder="Search technician" className="h-9" />
+          <CommandInput placeholder="Search technician" className="h-11" />
           <CommandList className="max-h-[min(24rem,60vh)]">
             <CommandEmpty>No technician found</CommandEmpty>
             <CommandGroup>
@@ -1796,9 +1813,49 @@ function Field({
   children: React.ReactNode;
 }) {
   return (
-    <div className="space-y-1.5 min-w-0">
-      <Label className="text-[11px] font-medium text-muted-foreground">{label}</Label>
+    <div className="min-w-0 space-y-1.5">
+      <Label className="text-xs font-medium text-muted-foreground">{label}</Label>
       {children}
+    </div>
+  );
+}
+
+function PillGroup<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div className="min-w-0 space-y-1.5">
+      <Label className="text-xs font-medium text-muted-foreground">{label}</Label>
+      <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
+        {options.map((opt) => {
+          const active = opt.value === value;
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              aria-pressed={active}
+              onClick={() => onChange(opt.value)}
+              className={cn(
+                'h-11 rounded-full px-3.5 text-sm font-medium transition-colors',
+                TAP,
+                active
+                  ? 'bg-sky-700 text-white hover:bg-sky-800'
+                  : 'bg-background text-foreground ring-1 ring-border hover:bg-muted'
+              )}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -1827,144 +1884,118 @@ const ResultRow: React.FC<ResultRowProps> = ({
   const phone = row.phone || '';
   const waUrl = phone ? `https://wa.me/${formatPhoneForWhatsApp(phone)}` : null;
   const callUrl = phone ? `tel:${phone}` : null;
-  const meta = [
+  const tds =
+    row.raw_water_tds != null && row.raw_water_tds > 0 ? `${row.raw_water_tds} ppm` : null;
+  const facts = [
     row.service_type || null,
     row.brand || null,
     row.model || null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-  const tds =
-    row.raw_water_tds != null && row.raw_water_tds > 0
-      ? `${row.raw_water_tds} ppm`
-      : null;
+    row.last_service_date ? formatLastService(row.last_service_date) : 'Never serviced',
+    tds ? `TDS ${tds}` : null,
+  ].filter((item): item is string => Boolean(item));
+  const address = query.trim()
+    ? searchMatchAddressLine(query, row.visible_address, row.address?.street)
+    : formatLocation(row);
 
   return (
-    <div className="rounded-lg border bg-card/50 px-3 py-2.5 sm:px-4 sm:py-3 hover:bg-muted/30 transition-colors">
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="font-mono text-[10px] text-muted-foreground tracking-wide">
-              {row.customer_id || '—'}
+    <article className="space-y-3 rounded-2xl border bg-card p-3.5">
+      <button type="button" onClick={onOpen} className={cn('block w-full space-y-1.5 text-left', TAP)}>
+        <div className="flex items-start justify-between gap-3">
+          <h4 className="text-base font-semibold leading-snug">{row.full_name || 'Unnamed customer'}</h4>
+          <span className="shrink-0 pt-0.5 font-mono text-[11px] text-muted-foreground">
+            {row.customer_id || '—'}
+          </span>
+        </div>
+        <p className="text-sm tabular-nums text-foreground">{phone || 'No phone'}</p>
+        {row.email ? <p className="truncate text-xs text-muted-foreground">{row.email}</p> : null}
+        <p className="line-clamp-2 text-sm text-muted-foreground">{address}</p>
+        <div className="flex flex-wrap gap-1.5 pt-0.5">
+          {row.status && row.status !== 'ACTIVE' && (
+            <Badge variant="outline" className="h-6 px-2 text-xs font-medium">
+              {row.status}
+            </Badge>
+          )}
+          {typeof row.distance_km === 'number' && Number.isFinite(row.distance_km) && (
+            <Badge className="h-6 border-transparent bg-sky-100 px-2 text-xs font-medium text-sky-900 hover:bg-sky-100 dark:bg-sky-950 dark:text-sky-100">
+              {formatNearbyDistanceLabel(row.distance_km)}
+              {row.matched_site === 'alternate' ? ' · other site' : ''}
+            </Badge>
+          )}
+          {facts.map((fact, index) => (
+            <span
+              key={`${fact}-${index}`}
+              title={fact}
+              className="inline-block max-w-[16rem] truncate rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground"
+            >
+              {fact}
             </span>
-            <button
-              type="button"
-              onClick={onOpen}
-              className="font-medium text-sm text-left hover:underline underline-offset-2 cursor-pointer truncate max-w-full"
-            >
-              {row.full_name || 'Unnamed customer'}
-            </button>
-            {row.status && row.status !== 'ACTIVE' && (
-              <Badge variant="outline" className="text-[10px] h-5 px-1.5 font-normal">
-                {row.status}
-              </Badge>
-            )}
-            {typeof row.distance_km === 'number' && Number.isFinite(row.distance_km) && (
-              <Badge variant="secondary" className="text-[10px] h-5 px-1.5 font-normal">
-                {formatNearbyDistanceLabel(row.distance_km)}
-                {row.matched_site === 'alternate' ? ' · alt' : ''}
-              </Badge>
-            )}
-          </div>
-
-          <div className="text-xs text-muted-foreground space-y-0.5">
-            <div className="flex flex-wrap items-baseline gap-x-2 truncate">
-              <span className="text-foreground/90 tabular-nums">{phone || '—'}</span>
-              {row.email ? <span className="truncate">· {row.email}</span> : null}
-            </div>
-            <div className="truncate">
-              {query.trim()
-                ? searchMatchAddressLine(query, row.visible_address, row.address?.street)
-                : formatLocation(row)}
-            </div>
-            <div className="flex flex-wrap gap-x-3 gap-y-0.5">
-              {meta ? <span className="truncate">{meta}</span> : null}
-              <span>
-                {row.last_service_date
-                  ? formatLastService(row.last_service_date)
-                  : 'Never serviced'}
-              </span>
-              {tds ? <span>TDS {tds}</span> : null}
-            </div>
-          </div>
+          ))}
         </div>
+      </button>
 
-        <div className="flex items-center gap-1 shrink-0 self-start">
-          {callUrl && (
-            <IconAction
-              title="Call"
-              onClick={() => {
-                window.location.href = callUrl;
-              }}
-            >
-              <Phone className="w-3.5 h-3.5" />
-            </IconAction>
-          )}
-          {waUrl && (
-            <IconAction
-              title="WhatsApp"
-              className="text-emerald-600 hover:text-emerald-700"
-              onClick={() => window.open(waUrl, '_blank', 'noopener,noreferrer')}
-            >
-              <WhatsAppIcon className="w-3.5 h-3.5" />
-            </IconAction>
-          )}
-          {phone && (
-            <IconAction title="Copy phone" onClick={onCopyPhone}>
-              <Copy className="w-3.5 h-3.5" />
-            </IconAction>
-          )}
-          <IconAction title="Maps" onClick={onMap}>
-            <Map className="w-3.5 h-3.5" />
-          </IconAction>
-          <IconAction title="Report" onClick={onReport} disabled={reportLoading}>
-            <FileText className="w-3.5 h-3.5" />
-          </IconAction>
-          <IconAction title="Photos" onClick={onPhotos}>
-            <ImageIcon className="w-3.5 h-3.5" />
-          </IconAction>
-          <Button
-            size="sm"
-            variant="secondary"
-            className="h-8 px-2.5 ml-0.5"
-            onClick={onOpen}
-            title="Open in Admin"
-          >
-            <ExternalLink className="w-3.5 h-3.5 sm:mr-1.5" />
-            <span className="hidden sm:inline">Open</span>
-          </Button>
-        </div>
+      <div className="grid grid-cols-3 gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          className="h-14 flex-col gap-0.5 px-1 text-xs font-medium"
+          disabled={!callUrl}
+          onClick={() => {
+            if (callUrl) window.location.href = callUrl;
+          }}
+        >
+          <Phone className="h-4 w-4" />
+          Call
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-14 flex-col gap-0.5 border-emerald-200 bg-emerald-50 px-1 text-xs font-medium text-emerald-800 hover:bg-emerald-100 hover:text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-100 dark:hover:bg-emerald-900"
+          disabled={!waUrl}
+          onClick={() => {
+            if (waUrl) window.open(waUrl, '_blank', 'noopener,noreferrer');
+          }}
+        >
+          <WhatsAppIcon className="h-4 w-4" />
+          WhatsApp
+        </Button>
+        <Button
+          type="button"
+          className="h-14 flex-col gap-0.5 bg-sky-700 px-1 text-xs font-medium text-white hover:bg-sky-800"
+          onClick={onOpen}
+        >
+          <ExternalLink className="h-4 w-4" />
+          Open
+        </Button>
       </div>
-    </div>
+
+      <div className="grid grid-cols-4 border-t">
+        <Button type="button" variant="ghost" className="h-11 px-1 text-sm font-medium" onClick={onMap}>
+          Map
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          className="h-11 px-1 text-sm font-medium"
+          onClick={onReport}
+          disabled={reportLoading}
+        >
+          {reportLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Report'}
+        </Button>
+        <Button type="button" variant="ghost" className="h-11 px-1 text-sm font-medium" onClick={onPhotos}>
+          Photos
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          className="h-11 px-1 text-sm font-medium"
+          onClick={onCopyPhone}
+          disabled={!phone}
+        >
+          Copy
+        </Button>
+      </div>
+    </article>
   );
 };
-
-function IconAction({
-  title,
-  onClick,
-  disabled,
-  className,
-  children,
-}: {
-  title: string;
-  onClick: () => void;
-  disabled?: boolean;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <Button
-      type="button"
-      size="sm"
-      variant="ghost"
-      className={cn('h-8 w-8 p-0 text-muted-foreground hover:text-foreground', className)}
-      onClick={onClick}
-      disabled={disabled}
-      title={title}
-    >
-      {children}
-    </Button>
-  );
-}
 
 export default AdvancedCustomerSearchDialog;
