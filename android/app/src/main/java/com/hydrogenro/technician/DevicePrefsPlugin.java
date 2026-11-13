@@ -13,6 +13,8 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 public class DevicePrefsPlugin extends Plugin {
 
     static final String PREFS = "hro_device_prefs";
+    /** Phone Open WhatsApp: "business" (Business + clone) or "all" (four-app list). */
+    static final String KEY_WA_OPEN_MODE = "whatsapp_open_mode";
     static final String KEY_CALL_ALERTS = "call_alerts_enabled";
     /** Device Tracker → All push notifications (master mute). */
     static final String KEY_PUSH_ENABLED = "push_enabled";
@@ -40,6 +42,11 @@ public class DevicePrefsPlugin extends Plugin {
 
     static SharedPreferences prefs(Context context) {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    /** Default is the phone sheet: WhatsApp Business and its clone. */
+    static boolean whatsAppOpenAllApps(Context context) {
+        return "all".equals(prefs(context).getString(KEY_WA_OPEN_MODE, "business"));
     }
 
     static void saveCompanyPhone(Context context, String phone) {

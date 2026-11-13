@@ -42,6 +42,8 @@ import {
   type WhatsAppUsageStats,
 } from '@/lib/whatsappCrmSettings';
 import { TECH_PUSH_LABELS } from '@/lib/pushNotificationPrefs';
+import { getWhatsAppOpenMode, setWhatsAppOpenMode, type WhatsAppOpenMode } from '@/lib/devicePrefs';
+import { Capacitor } from '@capacitor/core';
 import WhatsAppTemplatesManageCard from '@/components/admin/WhatsAppTemplatesManageCard';
 
 type Props = {
@@ -61,6 +63,8 @@ export default function WhatsAppSettingsPage({ hideHeader, onBack }: Props) {
   const [usageRefreshing, setUsageRefreshing] = useState(false);
   const skipAutoSaveRef = useRef(true);
   const saveTimerRef = useRef<number | null>(null);
+  const nativeApp = Capacitor.isNativePlatform();
+  const [openMode, setOpenMode] = useState<WhatsAppOpenMode>('business');
 
   const loadUsage = useCallback(async (monthKey: string) => {
     setStatsError(null);
@@ -113,6 +117,11 @@ export default function WhatsAppSettingsPage({ hideHeader, onBack }: Props) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!nativeApp) return;
+    void getWhatsAppOpenMode().then(setOpenMode);
+  }, [nativeApp]);
 
   useEffect(() => {
     if (loading) return;
@@ -197,6 +206,41 @@ export default function WhatsAppSettingsPage({ hideHeader, onBack }: Props) {
           </div>
         </div>
       ) : null}
+
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Open WhatsApp on this phone</CardTitle>
+          <CardDescription>
+            Saved on this phone only. Default is WhatsApp Business and its clone. The other choice
+            lists WhatsApp, WhatsApp clone, WhatsApp Business, and WhatsApp Business clone.
+            {nativeApp ? '' : ' Change this in the Admin app.'}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Label htmlFor="wa-open-mode" className="sr-only">
+            Open WhatsApp on this phone
+          </Label>
+          <Select
+            value={openMode}
+            disabled={!nativeApp}
+            onValueChange={(value) => {
+              const mode: WhatsAppOpenMode = value === 'all' ? 'all' : 'business';
+              setOpenMode(mode);
+              void setWhatsAppOpenMode(mode).catch(() => {
+                toast.error('Could not save Open WhatsApp on this phone');
+              });
+            }}
+          >
+            <SelectTrigger id="wa-open-mode" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="business">Business and clone</SelectItem>
+              <SelectItem value="all">WhatsApp, clone, Business, and Business clone</SelectItem>
+            </SelectContent>
+          </Select>
+        </CardContent>
+      </Card>
 
       {/* Master toggle */}
       <Card

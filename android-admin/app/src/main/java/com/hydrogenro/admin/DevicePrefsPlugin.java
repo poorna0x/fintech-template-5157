@@ -23,6 +23,8 @@ public class DevicePrefsPlugin extends Plugin {
     static final String PREFS = "hro_device_prefs";
     static final String KEY_CALL_ALERTS = "call_alerts_enabled";
     static final String KEY_VIEWING_WA_PHONE = "viewing_whatsapp_phone";
+    /** Phone Open WhatsApp: "business" (Business + clone) or "all" (four-app list). */
+    static final String KEY_WA_OPEN_MODE = "whatsapp_open_mode";
 
     static SharedPreferences prefs(Context context) {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -30,6 +32,11 @@ public class DevicePrefsPlugin extends Plugin {
 
     static boolean callAlertsEnabled(Context context) {
         return prefs(context).getBoolean(KEY_CALL_ALERTS, true);
+    }
+
+    /** Default is the phone sheet: WhatsApp Business and its clone. */
+    static boolean whatsAppOpenAllApps(Context context) {
+        return "all".equals(prefs(context).getString(KEY_WA_OPEN_MODE, "business"));
     }
 
     static boolean shouldProcessIncomingCall(Context context) {
@@ -190,6 +197,22 @@ public class DevicePrefsPlugin extends Plugin {
     public void getDeviceLabel(PluginCall call) {
         JSObject ret = new JSObject();
         ret.put("label", buildDeviceLabel());
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void getWhatsAppOpenMode(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("mode", whatsAppOpenAllApps(getContext()) ? "all" : "business");
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void setWhatsAppOpenMode(PluginCall call) {
+        String mode = "all".equals(call.getString("mode", "business")) ? "all" : "business";
+        prefs(getContext()).edit().putString(KEY_WA_OPEN_MODE, mode).apply();
+        JSObject ret = new JSObject();
+        ret.put("mode", mode);
         call.resolve(ret);
     }
 

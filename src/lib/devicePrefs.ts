@@ -34,6 +34,8 @@ interface DevicePrefsPlugin {
   getDeviceLabel(): Promise<{ label: string }>;
   setViewingWhatsAppPhone(options: { phone: string }): Promise<void>;
   clearWhatsAppTrayNotification(options: { phone: string }): Promise<void>;
+  getWhatsAppOpenMode(): Promise<{ mode: string }>;
+  setWhatsAppOpenMode(options: { mode: 'business' | 'all' }): Promise<{ mode: string }>;
 }
 
 const DevicePrefs = registerPlugin<DevicePrefsPlugin>('DevicePrefs');
@@ -116,4 +118,22 @@ export async function clearNativeWhatsAppTrayNotification(
   } catch {
     /* old APK until updated */
   }
+}
+
+/** How Open WhatsApp behaves on this phone. Default is Business and its clone. */
+export type WhatsAppOpenMode = 'business' | 'all';
+
+export async function getWhatsAppOpenMode(): Promise<WhatsAppOpenMode> {
+  if (!Capacitor.isNativePlatform()) return 'business';
+  try {
+    const { mode } = await DevicePrefs.getWhatsAppOpenMode();
+    return mode === 'all' ? 'all' : 'business';
+  } catch {
+    return 'business';
+  }
+}
+
+export async function setWhatsAppOpenMode(mode: WhatsAppOpenMode): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+  await DevicePrefs.setWhatsAppOpenMode({ mode: mode === 'all' ? 'all' : 'business' });
 }

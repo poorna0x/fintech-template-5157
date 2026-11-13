@@ -56,7 +56,8 @@ public final class WhatsAppOpener {
 
     public static boolean open(Context context, Uri url) {
         if (context == null || url == null) return false;
-        if (!(context instanceof Activity)) {
+        // Default: phone sheet with WhatsApp Business and its clone.
+        if (!DevicePrefsPlugin.whatsAppOpenAllApps(context) || !(context instanceof Activity)) {
             return start(context, viewIntent(url));
         }
         Activity activity = (Activity) context;
