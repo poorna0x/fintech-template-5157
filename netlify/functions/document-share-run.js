@@ -98,8 +98,18 @@ async function callEmail(body, userId) {
   return { ok, error: data.error || (!ok ? `Email HTTP ${result.statusCode}` : '') };
 }
 
+const PDF_ASSET_ORIGIN = 'https://hydrogenro.com';
+
+/** Puppeteer loads HTML as about:blank, so /fulllogo.webp never resolves. */
+function withAbsoluteAssetUrls(html) {
+  return String(html || '')
+    .replace(/\bsrc="\//g, `src="${PDF_ASSET_ORIGIN}/`)
+    .replace(/\bhref="\//g, `href="${PDF_ASSET_ORIGIN}/`)
+    .replace(/\burl\(\//g, `url(${PDF_ASSET_ORIGIN}/`);
+}
+
 async function renderPdf(html, filename) {
-  const buf = await renderHtmlToPdf(html, 'https://hydrogenro.com', { filename });
+  const buf = await renderHtmlToPdf(withAbsoluteAssetUrls(html), PDF_ASSET_ORIGIN, { filename });
   return Buffer.from(buf);
 }
 
