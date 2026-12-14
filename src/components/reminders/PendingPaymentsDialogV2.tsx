@@ -539,6 +539,7 @@ export function SettingsPendingPaymentsDialogV2({
 
   const [highlightReminderId, setHighlightReminderId] = useState<string | null>(null);
   const deepLinkHandledRef = useRef<string | null>(null);
+  const childDialogOpenRef = useRef(false);
   const rowRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   const [customerActionOpen, setCustomerActionOpen] = useState(false);
@@ -1513,27 +1514,17 @@ export function SettingsPendingPaymentsDialogV2({
     })();
   }, [open, initialReminderId, initialAction]);
 
-  // When user is adding/editing, render ONLY the add/edit dialog.
-  // This prevents the pending list UI from showing behind the form.
-  if (open && (initialAction === 'add' || formOpen)) {
-    return (
-      <PendingPaymentFormDialogV2
-        open={open}
-        onOpenChange={(o) => {
-          if (!o) onOpenChange(false);
-        }}
-        editReminder={editReminder}
-        onSaved={() => {
-          // Don’t auto-load list after add/edit; user clicks "Load pending payments" when needed.
-          setLoaded(false);
-          setPayments([]);
-          setCustomerLabels({});
-          setBrandByCustomerId({});
-          setSearchQuery('');
-        }}
-      />
-    );
-  }
+  const childDialogOpen =
+    formOpen ||
+    whatsappDialogOpen ||
+    callDialogOpen ||
+    completeConfirmOpen ||
+    postCompleteWhatsappOpen ||
+    denyOpen ||
+    customerActionOpen ||
+    reportDialogOpen ||
+    reportPhotoViewerOpen;
+  childDialogOpenRef.current = childDialogOpen;
 
   const handleOpenAdd = () => {
     setEditReminder(null);
@@ -1826,10 +1817,25 @@ export function SettingsPendingPaymentsDialogV2({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && childDialogOpenRef.current) return;
+        onOpenChange(next);
+      }}
+    >
       <DialogContent
         className="sm:max-w-2xl max-h-[90vh] flex flex-col p-4 sm:p-6"
         onOpenAutoFocus={(e) => e.preventDefault()}
+        onInteractOutside={(e) => {
+          if (childDialogOpenRef.current) e.preventDefault();
+        }}
+        onPointerDownOutside={(e) => {
+          if (childDialogOpenRef.current) e.preventDefault();
+        }}
+        onFocusOutside={(e) => {
+          if (childDialogOpenRef.current) e.preventDefault();
+        }}
       >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-lg sm:text-xl">
@@ -3070,6 +3076,24 @@ export function SettingsPendingPaymentsDialogV2({
             )}
           </DialogContent>
         </Dialog>
+
+        <PendingPaymentFormDialogV2
+          open={open && formOpen}
+          onOpenChange={(o) => {
+            if (!o) {
+              setFormOpen(false);
+              setEditReminder(null);
+            }
+          }}
+          editReminder={editReminder}
+          onSaved={() => {
+            setLoaded(false);
+            setPayments([]);
+            setCustomerLabels({});
+            setBrandByCustomerId({});
+            setSearchQuery('');
+          }}
+        />
       </DialogContent>
     </Dialog>
   );
