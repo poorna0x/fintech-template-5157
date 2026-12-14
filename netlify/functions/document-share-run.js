@@ -163,6 +163,56 @@ async function sendWhatsAppPdf(job, pdfBase64, userId) {
   return { ok: true, error: '' };
 }
 
+function sentLine(job) {
+  const who = job.customerLabel || job.customerName || 'Customer';
+  const raw = String(job.documentLabel || job.kind || 'Document').trim() || 'Document';
+  const what = raw.charAt(0).toUpperCase() + raw.slice(1);
+  return `${what} sent to ${who}`;
+}
+
+async function notifySuccess(db, job) {
+  const title = 'Document sent';
+  const body = sentLine(job);
+  try {
+    const messaging = await getMessaging(db);
+    const tokens = await getAdminFcmTokens(db, 'document_share');
+    if (!tokens.length) {
+      console.warn('[document-share] no admin tokens for success push');
+      return;
+    }
+    const sent = await sendAdminMulticast(db, messaging, {
+      tokens,
+      notification: { title, body },
+      data: {
+        type: 'document_share_sent',
+        title,
+        body,
+        msgTitle: title,
+        msgBody: body,
+        jobId: job.id,
+        channel: job.channel || '',
+        customerName: job.customerLabel || job.customerName || '',
+        documentRef: job.documentRef || '',
+        tag: `doc-share-${job.id}`.slice(0, 32),
+        channelId: 'job_alerts_v2',
+      },
+      android: {
+        priority: 'high',
+        notification: {
+          channelId: 'job_alerts_v2',
+          tag: `doc-share-${job.id}`.slice(0, 32),
+        },
+      },
+    });
+    console.info('[document-share] success push', {
+      success: sent?.successCount || 0,
+      failed: sent?.failureCount || 0,
+    });
+  } catch (err) {
+    console.error('[document-share] success push failed', err?.message || err);
+  }
+}
+
 async function notifyFailure(db, job, errorText) {
   const title = 'Document send failed';
   const who = job.customerLabel || job.customerName || 'Customer';
@@ -332,6 +382,7 @@ async function runDocumentShare(job) {
   }
 
   await deleteR2Object(`whatsapp/share-jobs/${job.id}.json`);
+  if (!job.retry) await notifySuccess(db, job);
   return { ok: true };
 }
 

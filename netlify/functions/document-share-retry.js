@@ -30,6 +30,7 @@ exports.handler = async (event) => {
 
   const job = await loadShareJob(jobId);
   if (!job?.pdfHtml) return json(404, cors, { error: 'This send is no longer available to retry' });
+  job.retry = true;
 
   try {
     const result = await runDocumentShare(job);

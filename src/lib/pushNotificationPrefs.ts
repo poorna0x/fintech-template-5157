@@ -140,8 +140,8 @@ export const ADMIN_PUSH_LABELS: Record<AdminPushCategory, { label: string; descr
       '9:00 AM on the 1st and 8th, only if a GST invoice was issued last month. Pay GST before the 10th.',
   },
   document_share: {
-    label: 'Document send failed',
-    description: 'When a bill, quotation, or invoice fails to send on email or WhatsApp, with Retry on the notification.',
+    label: 'Document sent',
+    description: 'When a bill, quotation, or invoice finishes sending on email or WhatsApp. A failure includes Retry.',
   },
 };
 
