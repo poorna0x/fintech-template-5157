@@ -826,6 +826,12 @@ const AdminDashboard = () => {
         // runs the customer search; banner keeps tech + reason after tap.
         if (payload.kind === 'tech_call') {
           if (!payload.phone) return;
+          // A technician's received or missed call must not fill the search
+          // box when the admin app opens. Admin's own calls still do.
+          const fromTechnician = Boolean(payload.technicianId);
+          const techPhoneCall =
+            payload.event === 'tech_call' || payload.event === 'missed_call';
+          if (fromTechnician && techPhoneCall) return;
           const kind =
             payload.event === 'wrong_line_call' ||
             payload.event === 'tech_search' ||
