@@ -20,6 +20,7 @@ const ADMIN_PUSH_CATEGORIES = [
   'parts_reminder',
   'privacy_request',
   'job_application',
+  'gst_payment',
 ];
 
 const TECH_PUSH_CATEGORIES = [

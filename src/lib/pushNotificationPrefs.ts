@@ -16,6 +16,7 @@ export const ADMIN_PUSH_CATEGORIES = [
   'parts_reminder',
   'privacy_request',
   'job_application',
+  'gst_payment',
 ] as const;
 
 export const TECH_PUSH_CATEGORIES = [
@@ -131,6 +132,11 @@ export const ADMIN_PUSH_LABELS: Record<AdminPushCategory, { label: string; descr
     label: 'Privacy / data requests',
     description:
       'When a customer submits access, delete, correction, or grievance via /privacy-request.',
+  },
+  gst_payment: {
+    label: 'GST payment reminder',
+    description:
+      '9:00 AM on the 1st and 8th, only if a GST invoice was issued last month. Pay GST before the 10th.',
   },
 };
 

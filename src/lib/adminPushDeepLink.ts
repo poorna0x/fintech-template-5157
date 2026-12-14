@@ -11,7 +11,7 @@ import { rememberAdminTechCallFromPush } from '@/lib/adminRecentTechCallAlerts';
 
 export type AdminPushDeepLinkPayload = {
   /** 'job' (default) → focus a job; 'tech_call' → search the caller's number; 'settings' → Settings panel; 'payments' → Payments tab + optional add-expense dialog. */
-  kind?: 'job' | 'tech_call' | 'settings' | 'payments';
+  kind?: 'job' | 'tech_call' | 'settings' | 'payments' | 'gst_invoices';
   jobId: string;
   event: 'en_route' | 'completed' | 'otp_entered' | string;
   /** yyyy-mm-dd from the push — skip a DB fetch on tap when present. */
@@ -105,6 +105,14 @@ export function parseAdminPushDeepLinkData(
       jobId: String(raw.jobId || '').trim(),
       event: 'job_review',
       panel: 'job-reviews',
+    };
+  }
+
+  if (String(raw.type || '').trim() === 'gst_payment') {
+    return {
+      kind: 'gst_invoices',
+      jobId: '',
+      event: 'gst_payment',
     };
   }
 

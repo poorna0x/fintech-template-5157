@@ -783,6 +783,23 @@ const AdminDashboard = () => {
           return;
         }
 
+        if (payload.kind === 'gst_invoices') {
+          navigate(
+            adminDashboardLocation(
+              buildAdminDashboardSearch(
+                {
+                  clearModal: true,
+                  clearTool: true,
+                  clearSearch: true,
+                  view: 'gst-invoices',
+                },
+                location.search
+              )
+            )
+          );
+          return;
+        }
+
         if (payload.kind === 'payments' && payload.addExpense) {
           navigate(
             adminDashboardLocation(

@@ -83,6 +83,11 @@
 [functions."admin-reminders-push"]
   schedule = "30 3 * * *"
 
+# GST pay reminder: 9:00 AM IST on the 1st and 8th (still before the 10th).
+# Sends only when last month has at least one saved GST tax invoice.
+[functions."gst-invoice-reminder"]
+  schedule = "30 3 1,8 * *"
+
 # Ephemeral data cleanup: every Monday 2:00 AM IST = Sunday 20:30 UTC.
 # Purges short-lived rows (booking intents, sync pings, etc.) older than 7 days.
 [functions."ephemeral-data-cleanup"]
