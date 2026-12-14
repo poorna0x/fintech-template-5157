@@ -483,6 +483,9 @@ const EditCompletedJobDialog: React.FC<EditCompletedJobDialogProps> = ({
                 }
                 className="max-w-[140px]"
               />
+              <p className="text-xs text-muted-foreground mt-1">
+                Stored on this visit. Older jobs start from the last customer number until you save.
+              </p>
             </div>
           )}
 

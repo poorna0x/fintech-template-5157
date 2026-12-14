@@ -523,7 +523,7 @@ try {
             .order('completed_at', { ascending: false, nullsFirst: false })
             .limit(1)
             .maybeSingle();
-          if (latestRow?.id === selectedCompletedJob.id) {
+          if (latestRow?.id === selectedCompletedJob.id && 'raw_water_tds' in updateData) {
             const { error: custErr } = await db.customers.update(String(customerId), {
               raw_water_tds: updateData.raw_water_tds ?? 0,
             });

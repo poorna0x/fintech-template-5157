@@ -180,7 +180,6 @@ const EditCustomerDialog: React.FC<EditCustomerDialogProps> = ({
     has_prefilter: null as boolean | null,
     has_google_review: null as boolean | null,
     customer_tier: null as 'PREMIUM' | 'WORST' | null,
-    raw_water_tds: 0 as number,
     has_gst: false,
     gst_number: '',
     address: {
@@ -341,7 +340,6 @@ const EditCustomerDialog: React.FC<EditCustomerDialogProps> = ({
               if (t === 'PREMIUM' || t === 'WORST') return t;
               return null;
             })((customerToUse as any).customer_tier),
-            raw_water_tds: ((customerToUse as any).raw_water_tds != null && Number((customerToUse as any).raw_water_tds) > 0) ? (customerToUse as any).raw_water_tds : 0,
             has_gst: Boolean(getCustomerGstNumber(customerToUse)),
             gst_number: getCustomerGstNumber(customerToUse),
         google_location: (() => {
@@ -1193,7 +1191,6 @@ const EditCustomerDialog: React.FC<EditCustomerDialogProps> = ({
         has_prefilter: form.has_prefilter,
         has_google_review: form.has_google_review,
         customer_tier: form.customer_tier,
-        raw_water_tds: Math.max(0, parseInt(String(form.raw_water_tds), 10) || 0),
         gst_number: form.has_gst
           ? normalizeCustomerGstNumber(form.gst_number) || null
           : null,
@@ -2119,18 +2116,6 @@ const EditCustomerDialog: React.FC<EditCustomerDialogProps> = ({
                     <Label htmlFor="edit-customer-tier-worst" className="cursor-pointer text-red-600 font-medium">Worst (red)</Label>
                   </div>
                 </div>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="edit-raw-water-tds">Raw water TDS (ppm)</Label>
-                <Input
-                  id="edit-raw-water-tds"
-                  type="text"
-                  inputMode="numeric"
-                  placeholder="e.g. 500"
-                  value={editFormData.raw_water_tds > 0 ? String(editFormData.raw_water_tds) : ''}
-                  onChange={(e) => handleEditFormChange('raw_water_tds', Math.max(0, parseInt(e.target.value.replace(/\D/g, ''), 10) || 0))}
-                  className="max-w-[140px]"
-                />
               </div>
             </div>
           </div>

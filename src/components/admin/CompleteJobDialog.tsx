@@ -247,9 +247,9 @@ export const CompleteJobDialog: React.FC<CompleteJobDialogProps> = ({
         ? ((job.customer as any).has_prefilter ?? (job.customer as any).hasPrefilter ?? null)
         : null;
       setCustomerHasPrefilter(customerPrefilter);
-      // Only prefill if value > 0; empty by default so mobile users can easily type (0 is hard to clear)
-      const existingTds = (job.customer as any)?.raw_water_tds;
-      setRawWaterTds(existingTds != null && Number(existingTds) > 0 ? String(existingTds) : '');
+      // Each visit has its own TDS. Do not copy the customer number — that was the last visit, not this one.
+      const jobTds = (job as any).raw_water_tds ?? (job as any).rawWaterTds;
+      setRawWaterTds(jobTds != null && Number(jobTds) > 0 ? String(Math.round(Number(jobTds))) : '');
       setQrCodeType('');
       setSelectedQrCodeId('');
       setPaymentScreenshot('');
