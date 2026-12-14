@@ -36,7 +36,9 @@ async function handleDocumentShareDelivery(db, statusEvent) {
     return;
   }
 
-  if (status !== 'sent' && status !== 'delivered' && status !== 'read') return;
+  // "sent" only means WhatsApp accepted the file. A number with no WhatsApp
+  // stays here, then comes back "failed". Confirm only after it is delivered.
+  if (status !== 'delivered' && status !== 'read') return;
   if (job.deliveryFailed || job.successPushed) {
     if ((status === 'delivered' || status === 'read') && job.successPushed) {
       await deleteR2Object(`whatsapp/share-jobs/${job.id}.json`);
