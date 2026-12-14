@@ -28,12 +28,7 @@ export const StatsCards: React.FC<StatsCardsProps> = ({
   allJobs = [],
   countsKnown = true,
 }) => {
-  const countText = (value: number) =>
-    countsKnown ? (
-      value
-    ) : (
-      <span className="inline-block h-7 w-8 animate-pulse rounded bg-gray-200 align-middle" />
-    );
+  const countText = (value: number) => (countsKnown ? value : '\u00a0');
   const followUpGlowEnabled = useFollowUpGlowEnabled();
 
   // Helper: format date as local YYYY-MM-DD (avoid UTC/toISOString mismatch)

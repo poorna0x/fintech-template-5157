@@ -356,7 +356,7 @@ import ReassignJobDialog from './admin/ReassignJobDialog';
 import EditCompletedJobDialog from './admin/EditCompletedJobDialog';
 import EditAMCDialog from './admin/EditAMCDialog';
 import WhatsAppDialog from './admin/WhatsAppDialog';
-import { AdminListSkeleton } from './admin/AdminLoaders';
+import { AdminScreenLoader, AdminInlineLoader } from './admin/AdminLoaders';
 import { markNativeBootReady } from '@/lib/nativeBootReady';
 import { AdminDeleteConfirmDialogs } from './admin/AdminDeleteConfirmDialogs';
 import AmcInfoDialog from './admin/AmcInfoDialog';
@@ -2186,11 +2186,11 @@ const AdminDashboard = () => {
     void runDashboardLoadOnceSessionReady();
   }, [authInitializing, user?.id, isAdmin, runDashboardLoadOnceSessionReady]);
 
-  // APK: dismiss the native splash once the home shell is on screen.
+  // APK: keep native logo+bounce until first dashboard paint (not just chunk load).
   useEffect(() => {
-    if (!user || !isAdmin) return;
+    if (!user || !isAdmin || isInitialLoad) return;
     markNativeBootReady();
-  }, [user, isAdmin]);
+  }, [user, isAdmin, isInitialLoad]);
 
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
@@ -6905,6 +6905,9 @@ const AdminDashboard = () => {
     return deniedDate >= today && deniedDate < tomorrow;
   });
 
+  const isDashboardBootstrapping =
+    Boolean(user && isAdmin) && isInitialLoad;
+
   const isJobsListRefreshing = loading && !isInitialLoad;
   const listSyncActive = isJobsListRefreshing || isResumeListSyncing;
   const ongoingTabHasStaleJobs =
@@ -6932,7 +6935,21 @@ const AdminDashboard = () => {
         displayedCustomers.length === 0 &&
         (ongoingTabHasStaleJobs || jobs.length === 0);
 
+  const jobsListRefreshLabel =
+    statusFilter === 'RESCHEDULED'
+      ? 'follow-up'
+      : statusFilter === 'CANCELLED'
+        ? 'denied'
+        : statusFilter === 'COMPLETED'
+          ? 'completed'
+          : 'jobs';
+
   const hideOngoingEmptyChrome = showOngoingEmptyState;
+
+  // Auth gate handled by AdminPortal — dashboard mounts only when user is admin
+  if (isDashboardBootstrapping) {
+    return <AdminScreenLoader message="" />;
+  }
 
   if (
     hasAdminDashboardOverlayView({
@@ -7274,7 +7291,7 @@ const AdminDashboard = () => {
           {/* Customer Cards with Jobs */}
           <div className="space-y-6" data-admin-customer-list>
             {showJobsListLoader ? (
-              <AdminListSkeleton />
+              <AdminInlineLoader message={`Loading ${jobsListRefreshLabel} jobs...`} />
             ) : displayedCustomers.length > 0 ? (
               <AdminDashboardListProvider data={adminListData} actionsRef={adminListActionsRef}>
                 <AdminCustomerJobsList />
