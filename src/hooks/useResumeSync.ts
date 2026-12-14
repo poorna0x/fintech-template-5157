@@ -69,9 +69,33 @@ export function useResumeSync({
     document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('focus', onFocus);
 
+    let removed = false;
+    let appListener: { remove: () => Promise<void> } | null = null;
+    void import('@capacitor/app')
+      .then(({ App }) => App.addListener('appStateChange', ({ isActive }) => {
+        if (!isActive) {
+          hiddenAtRef.current = Date.now();
+          return;
+        }
+        const hiddenAt = hiddenAtRef.current;
+        hiddenAtRef.current = null;
+        if (hiddenAt == null) return;
+        void runSync(Date.now() - hiddenAt);
+      }))
+      .then((handle) => {
+        if (removed) {
+          void handle.remove();
+          return;
+        }
+        appListener = handle;
+      })
+      .catch(() => undefined);
+
     return () => {
+      removed = true;
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('focus', onFocus);
+      void appListener?.remove();
     };
   }, [enabled, minHiddenMs, minIntervalMs]);
 }

@@ -13,6 +13,7 @@ export type AdminDashboardLoadOptions = {
   silent?: boolean;
   skipOngoingFetch?: boolean;
   skipTechniciansFetch?: boolean;
+  bypassCountsCache?: boolean;
 };
 
 export async function runAdminDashboardSessionBootstrap(ctx: {
@@ -38,8 +39,7 @@ export async function runAdminDashboardSessionBootstrap(ctx: {
     try {
       await ctx.loadDashboardDataRef.current({
         silent: true,
-        skipOngoingFetch: ctx.statusFilter === 'ONGOING',
-        skipTechniciansFetch: Boolean(cached?.technicianRows?.length),
+        bypassCountsCache: true,
       });
     } catch (error) {
       console.error('[AdminDashboard] Resume load failed:', error);
@@ -82,8 +82,8 @@ export async function runAdminDashboardSessionBootstrap(ctx: {
   try {
     await ctx.loadDashboardDataRef.current({
       silent: true,
-      skipOngoingFetch: showedInstantData && ctx.statusFilter === 'ONGOING',
       skipTechniciansFetch: appliedFreshPrefetch,
+      bypassCountsCache: true,
     });
     ctx.dashboardLoadedWithSessionRef.current = true;
     setModuleDashboardSessionReady(true);

@@ -149,6 +149,7 @@ export async function loadAdminDashboardData(
     silent?: boolean;
     skipOngoingFetch?: boolean;
     skipTechniciansFetch?: boolean;
+    bypassCountsCache?: boolean;
   } | undefined,
   ctx: {
     statusFilter: AdminStatusFilter;
@@ -192,7 +193,9 @@ export async function loadAdminDashboardData(
       skipTechniciansFetch
         ? Promise.resolve({ data: null as Technician[] | null, error: null })
         : db.technicians.getAllForDashboard(100),
-      db.jobs.getCounts(),
+      db.jobs.getCounts(
+        options?.bypassCountsCache ? { bypassCache: true } : undefined
+      ),
       skipOngoingFetch && ctx.statusFilter === 'ONGOING'
         ? Promise.resolve({ data: null as Job[] | null, error: null })
         : ctx.statusFilter === 'ONGOING'

@@ -2127,6 +2127,7 @@ const AdminDashboard = () => {
       silent?: boolean;
       skipOngoingFetch?: boolean;
       skipTechniciansFetch?: boolean;
+      bypassCountsCache?: boolean;
     }) =>
       loadAdminDashboardData(options, {
         statusFilter,
@@ -2746,7 +2747,7 @@ const AdminDashboard = () => {
 
     try {
       await Promise.all([
-        loadJobCounts(),
+        loadJobCounts({ bypassCache: true }),
         loadFilteredJobs(statusFilter, currentPage, { silent: true }),
         db.jobs.getFollowUpForGlow({
           excludeAmc: followUpDisplaySettings.countOnlyNonAmcFollowUps,
@@ -2776,9 +2777,9 @@ const AdminDashboard = () => {
 
   useResumeSync({
     enabled: !authInitializing && !!user && isAdmin && !isInitialLoad,
-    minHiddenMs: 60_000,
-    minIntervalMs: 15_000,
-    onResume: () => resumeAdminSync({ invalidateTabCaches: true }),
+    minHiddenMs: 0,
+    minIntervalMs: 8_000,
+    onResume: () => resumeAdminSync({ invalidateTabCaches: false }),
   });
 
   useAdminJobsRealtime({
