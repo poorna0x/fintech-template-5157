@@ -6,7 +6,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Customer } from '@/types';
-import { db } from '@/lib/supabase';
+import { db, supabase } from '@/lib/supabase';
+import { isSoftenerJobVisit } from '@/lib/jobRawWaterTds';
 import { toast } from 'sonner';
 import { customerNameClassName } from '@/lib/customerDisplay';
 import { MapPin, Download, ExternalLink, Trash2, X } from 'lucide-react';
@@ -64,6 +65,114 @@ const parseDbServiceType = (serviceType: string): string[] => {
       return [serviceType];
   }
 };
+
+type EquipmentJobRow = {
+  id: string;
+  job_number?: string | null;
+  status?: string | null;
+  service_type?: string | null;
+  service_sub_type?: string | null;
+  service_site?: string | null;
+  brand?: string | null;
+  model?: string | null;
+  completed_at?: string | null;
+  end_time?: string | null;
+  scheduled_date?: string | null;
+};
+
+type EquipmentApplyTarget = { brand: string; model: string };
+
+function slotEquipment(serviceTypes: string[], brandsCsv: string, modelsCsv: string, type: string) {
+  const idx = serviceTypes.indexOf(type);
+  if (idx < 0) return { brand: '', model: '' };
+  const brands = String(brandsCsv || '').split(',').map((s) => s.trim());
+  const models = String(modelsCsv || '').split(',').map((s) => s.trim());
+  return { brand: brands[idx] || '', model: models[idx] || '' };
+}
+
+function equipmentText(brand: string, model: string) {
+  const label = [brand, model].map((s) => s.trim()).filter((s) => s && s.toLowerCase() !== 'not specified').join(' · ');
+  return label || 'Not set';
+}
+
+function jobVisitTime(job: EquipmentJobRow) {
+  const raw = job.completed_at || job.end_time || job.scheduled_date || '';
+  const t = new Date(raw).getTime();
+  return Number.isNaN(t) ? 0 : t;
+}
+
+function jobVisitLabel(job: EquipmentJobRow) {
+  const raw = job.completed_at || job.end_time || job.scheduled_date || '';
+  if (!raw) return '';
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return String(raw).slice(0, 10);
+  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+/** Brand/model edits. Customer save is the default from now on. Each job is opt-in. */
+function describeEquipmentChange(
+  customer: { service_type?: string; brand?: string; model?: string; alternate_brand?: string; alternateBrand?: string; alternate_model?: string; alternateModel?: string },
+  form: {
+    service_types: string[];
+    equipment: Record<string, { brand?: string; model?: string } | undefined>;
+    alternate_brand?: string;
+    alternate_model?: string;
+  }
+) {
+  const originalTypes = parseDbServiceType(customer.service_type || '');
+  const primaryChanges = new Map<string, EquipmentApplyTarget>();
+  const types = new Set([...originalTypes, ...form.service_types]);
+  for (const type of types) {
+    const before = slotEquipment(originalTypes, customer.brand || '', customer.model || '', type);
+    const afterEquip = form.equipment[type];
+    const after = {
+      brand: afterEquip?.brand?.trim() || '',
+      model: afterEquip?.model?.trim() || '',
+    };
+    if (!form.service_types.includes(type)) continue;
+    if (before.brand !== after.brand || before.model !== after.model) {
+      primaryChanges.set(type.toUpperCase(), after);
+    }
+  }
+
+  const beforeAltBrand = String(customer.alternate_brand || customer.alternateBrand || '').trim();
+  const beforeAltModel = String(customer.alternate_model || customer.alternateModel || '').trim();
+  const afterAlt = {
+    brand: form.alternate_brand?.trim() || '',
+    model: form.alternate_model?.trim() || '',
+  };
+  const alternateChanged = beforeAltBrand !== afterAlt.brand || beforeAltModel !== afterAlt.model;
+
+  const labels: string[] = [];
+  for (const [type, next] of primaryChanges) {
+    labels.push(primaryChanges.size + (alternateChanged ? 1 : 0) > 1 ? `${type} ${equipmentText(next.brand, next.model)}` : equipmentText(next.brand, next.model));
+  }
+  if (alternateChanged) {
+    labels.push(
+      primaryChanges.size > 0
+        ? `Other address ${equipmentText(afterAlt.brand, afterAlt.model)}`
+        : equipmentText(afterAlt.brand, afterAlt.model)
+    );
+  }
+
+  const targetFor = (job: EquipmentJobRow): EquipmentApplyTarget | null => {
+    if (getJobServiceSite(job) === 'secondary') {
+      return alternateChanged ? afterAlt : null;
+    }
+    if (isSoftenerJobVisit(job)) {
+      return primaryChanges.get('SOFTENER') || null;
+    }
+    const type = String(job.service_type || 'RO').toUpperCase();
+    if (type.includes('RO')) return primaryChanges.get('RO') || null;
+    return primaryChanges.get(type) || null;
+  };
+
+  return {
+    changed: primaryChanges.size > 0 || alternateChanged,
+    headline: labels.filter((s) => s && s !== 'Not set').join(' · ') || 'the new model',
+    targetFor,
+  };
+}
 
 // Transform customer data
 const transformCustomerData = (customer: any): Customer => ({
@@ -163,6 +272,13 @@ const EditCustomerDialog: React.FC<EditCustomerDialogProps> = ({
   const managerRestrictedTitle = MANAGER_RESTRICTED_TITLE;
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [equipmentPromptJobs, setEquipmentPromptJobs] = useState<
+    { id: string; when: string; title: string; current: string; next: string }[] | null
+  >(null);
+  const [equipmentJobIds, setEquipmentJobIds] = useState<string[]>([]);
+  const [equipmentPromptHeadline, setEquipmentPromptHeadline] = useState('');
+  const equipmentApplyRef = useRef<Set<string> | null>(null);
+  const equipmentTargetsRef = useRef<Map<string, EquipmentApplyTarget>>(new Map());
   const [editFormData, setEditFormData] = useState({
     full_name: '',
     phone: '',
@@ -1117,6 +1233,58 @@ const EditCustomerDialog: React.FC<EditCustomerDialogProps> = ({
       return;
     }
 
+    const equipmentChange = describeEquipmentChange(customer, form);
+    if (equipmentChange.changed && equipmentApplyRef.current == null) {
+      setIsUpdating(true);
+      try {
+        const { data, error } = await supabase
+          .from('jobs')
+          .select(
+            'id, job_number, status, service_type, service_sub_type, service_site, brand, model, completed_at, end_time, scheduled_date'
+          )
+          .eq('customer_id', customer.id)
+          .order('completed_at', { ascending: false, nullsFirst: false })
+          .limit(100);
+        if (error) throw error;
+        const rows = ((data || []) as EquipmentJobRow[])
+          .filter((job) => {
+            const status = String(job.status || '').toUpperCase();
+            return status !== 'CANCELLED' && status !== 'DENIED' && equipmentChange.targetFor(job);
+          })
+          .sort((a, b) => jobVisitTime(b) - jobVisitTime(a));
+        if (rows.length > 0) {
+          const targets = new Map<string, EquipmentApplyTarget>();
+          setEquipmentPromptJobs(
+            rows.map((job) => {
+              const next = equipmentChange.targetFor(job)!;
+              targets.set(job.id, next);
+              const sub = String(job.service_sub_type || job.service_type || 'Visit').trim();
+              const num = String(job.job_number || '').trim();
+              return {
+                id: job.id,
+                when: jobVisitLabel(job),
+                title: [num, sub].filter(Boolean).join(' · '),
+                current: equipmentText(String(job.brand || ''), String(job.model || '')),
+                next: equipmentText(next.brand, next.model),
+              };
+            })
+          );
+          equipmentTargetsRef.current = targets;
+          setEquipmentPromptHeadline(equipmentChange.headline);
+          setEquipmentJobIds([]);
+          return;
+        }
+      } catch (loadErr) {
+        console.error('[EditCustomer] equipment job list failed', loadErr);
+        toast.error('Could not load visits. Customer was not saved.');
+        return;
+      } finally {
+        setIsUpdating(false);
+      }
+    }
+    const applyEquipmentJobIds = equipmentApplyRef.current;
+    equipmentApplyRef.current = null;
+
     setIsUpdating(true);
     try {
       const updatedAddress = {
@@ -1360,109 +1528,25 @@ const EditCustomerDialog: React.FC<EditCustomerDialogProps> = ({
         console.warn('[EditCustomer] open-job location sync skipped:', syncErr);
       }
 
-      // Check if brand or model changed for RO service type
-      const roServiceIndex = form.service_types.indexOf('RO');
-      let roBrandChanged = false;
-      let roModelChanged = false;
-      
-      if (roServiceIndex >= 0) {
-        const roEquipment = form.equipment['RO'];
-        const newBrand = roEquipment?.brand?.trim() || '';
-        const newModel = roEquipment?.model?.trim() || '';
-        
-        // Parse original customer brand/model (comma-separated)
-        const originalBrands = (customer.brand || '').split(',').map((s: string) => s.trim());
-        const originalModels = (customer.model || '').split(',').map((s: string) => s.trim());
-        const originalRoBrand = originalBrands[roServiceIndex] || '';
-        const originalRoModel = originalModels[roServiceIndex] || '';
-        
-        roBrandChanged = newBrand !== originalRoBrand;
-        roModelChanged = newModel !== originalRoModel;
-      }
-
-      // Update open primary-site RO jobs if brand/model changed (skip history / closed jobs)
-      let updatedRoJobsCount = 0;
-      if ((roBrandChanged || roModelChanged) && roServiceIndex >= 0) {
-        const roEquipment = form.equipment['RO'];
-        const newBrand = roEquipment?.brand?.trim() || '';
-        const newModel = roEquipment?.model?.trim() || '';
-
+      let updatedEquipmentJobs = 0;
+      if (applyEquipmentJobIds && applyEquipmentJobIds.size > 0) {
         try {
-          const { data: customerJobs, error: jobsError } = await db.jobs.getByCustomerId(customer.id);
-          
-          if (!jobsError && customerJobs && customerJobs.length > 0) {
-            const roJobs = customerJobs.filter((job: any) => {
-              if (job.service_type !== 'RO') return false;
-              if (getJobServiceSite(job) === 'secondary') return false;
-              const st = String(job.status || '').toUpperCase();
-              return (
-                VISIT_ORDER_STATUSES.has(st) ||
-                st === 'FOLLOW_UP' ||
-                st === 'RESCHEDULED'
-              );
-            });
-            
-            if (roJobs.length > 0) {
-              await Promise.all(
-                roJobs.map((job: any) =>
-                  db.jobs.update(job.id, {
-                    brand: newBrand,
-                    model: newModel,
-                  })
-                )
-              );
-              updatedRoJobsCount = roJobs.length;
-              console.log(`Updated ${updatedRoJobsCount} open primary-site RO job(s) with new brand/model`);
-            }
+          const updates = [...applyEquipmentJobIds]
+            .map((id) => {
+              const next = equipmentTargetsRef.current.get(id);
+              if (!next?.brand?.trim()) return null;
+              return db.jobs.update(id, { brand: next.brand.trim(), model: next.model.trim() });
+            })
+            .filter(Boolean) as Promise<{ error: { message?: string } | null }>[];
+          const results = await Promise.all(updates);
+          const failed = results.filter((r) => r?.error);
+          updatedEquipmentJobs = results.length - failed.length;
+          if (failed.length > 0) {
+            toast.warning('Customer saved, but some selected visits were not updated.');
           }
         } catch (jobsUpdateError) {
-          console.error('Error updating jobs:', jobsUpdateError);
-          toast.warning('Customer updated, but some jobs may not have been updated');
-        }
-      }
-
-      // Sync secondary-site job snapshots when alternate equipment changes
-      const originalAltBrand = String(
-        (customer as any).alternate_brand || (customer as any).alternateBrand || ''
-      ).trim();
-      const originalAltModel = String(
-        (customer as any).alternate_model || (customer as any).alternateModel || ''
-      ).trim();
-      const newAltBrand = form.alternate_brand?.trim() || '';
-      const newAltModel = form.alternate_model?.trim() || '';
-      const altBrandChanged = newAltBrand !== originalAltBrand;
-      const altModelChanged = newAltModel !== originalAltModel;
-
-      if (altBrandChanged || altModelChanged) {
-        try {
-          const { data: customerJobs, error: jobsError } = await db.jobs.getByCustomerId(customer.id);
-          if (!jobsError && customerJobs?.length) {
-            const secondaryJobs = customerJobs.filter((job: any) => {
-              if (getJobServiceSite(job) !== 'secondary') return false;
-              const st = String(job.status || '').toUpperCase();
-              return (
-                VISIT_ORDER_STATUSES.has(st) ||
-                st === 'FOLLOW_UP' ||
-                st === 'RESCHEDULED'
-              );
-            });
-            if (secondaryJobs.length > 0) {
-              await Promise.all(
-                secondaryJobs.map((job: any) =>
-                  db.jobs.update(job.id, {
-                    brand: newAltBrand,
-                    model: newAltModel,
-                  })
-                )
-              );
-              console.log(
-                `Updated ${secondaryJobs.length} open secondary-site job(s) with alternate brand/model`
-              );
-            }
-          }
-        } catch (jobsUpdateError) {
-          console.error('Error updating secondary-site jobs:', jobsUpdateError);
-          toast.warning('Customer updated, but some secondary-site jobs may not have been updated');
+          console.error('Error updating selected job equipment:', jobsUpdateError);
+          toast.warning('Customer saved, but some selected visits were not updated.');
         }
       }
 
@@ -1475,8 +1559,12 @@ const EditCustomerDialog: React.FC<EditCustomerDialogProps> = ({
       
       lastSavedFormDataRef.current = JSON.stringify(form);
       
-      if (updatedRoJobsCount > 0) {
-        toast.success(`Customer and ${updatedRoJobsCount} job(s) updated successfully!`);
+      if (updatedEquipmentJobs > 0) {
+        toast.success(
+          `Customer updated. ${updatedEquipmentJobs} visit${updatedEquipmentJobs === 1 ? '' : 's'} set to ${equipmentChange.headline}.`
+        );
+      } else if (equipmentChange.changed) {
+        toast.success(`Customer updated. Next job uses ${equipmentChange.headline}.`);
       } else {
         toast.success('Customer updated successfully!');
       }
@@ -1491,7 +1579,12 @@ const EditCustomerDialog: React.FC<EditCustomerDialogProps> = ({
   };
 
   const handleDialogOpenChange = (isOpen: boolean) => {
-    if (!isOpen) setEmailError('');
+    if (!isOpen) {
+      setEmailError('');
+      setEquipmentPromptJobs(null);
+      setEquipmentJobIds([]);
+      equipmentApplyRef.current = null;
+    }
     onOpenChange(isOpen);
   };
 
@@ -2164,6 +2257,61 @@ const EditCustomerDialog: React.FC<EditCustomerDialogProps> = ({
           </div>
         </DialogFooter>
       </DialogContent>
+
+      <Dialog open={equipmentPromptJobs != null} onOpenChange={(open) => { if (!open) setEquipmentPromptJobs(null); }}>
+        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Use this model from now on</DialogTitle>
+            <DialogDescription>
+              {equipmentPromptHeadline} is the default from now on. Next jobs use it. Tick a visit only if that visit should change too. Unticked visits stay as they are.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            {(equipmentPromptJobs || []).map((job) => {
+              const checked = equipmentJobIds.includes(job.id);
+              return (
+                <label
+                  key={job.id}
+                  className="flex items-start gap-3 rounded-lg border border-border p-3 cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    className="mt-1 w-4 h-4"
+                    checked={checked}
+                    onChange={() =>
+                      setEquipmentJobIds((prev) =>
+                        prev.includes(job.id) ? prev.filter((id) => id !== job.id) : [...prev, job.id]
+                      )
+                    }
+                  />
+                  <span className="min-w-0 text-sm">
+                    <span className="font-medium block">{job.title || 'Visit'}</span>
+                    <span className="text-muted-foreground block">
+                      {job.when ? `${job.when} · ` : ''}Now {job.current}
+                    </span>
+                    <span className="text-muted-foreground block">Set to {job.next}</span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button type="button" variant="outline" onClick={() => setEquipmentPromptJobs(null)}>
+              Back
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                equipmentApplyRef.current = new Set(equipmentJobIds);
+                setEquipmentPromptJobs(null);
+                void handleUpdateCustomer();
+              }}
+            >
+              From now on
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Delete Customer Confirmation Dialog */}
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
