@@ -40,38 +40,58 @@ public class DocumentShareRetryReceiver extends BroadcastReceiver {
 
         NotificationChannels.ensureJobAlerts(context);
         int notificationId = 0x0D0C ^ jobId.hashCode();
+        String who = data.get("customerName");
+        String line = who != null && !who.isEmpty() ? who : "Tap Retry to send it again";
+        showCard(context, notificationId, title, line, body, COLOR_FAIL, true, jobId, sig, replyUrl);
+    }
 
-        Intent retry = new Intent(context, DocumentShareRetryReceiver.class)
-            .setAction(ACTION_RETRY)
-            .putExtra("jobId", jobId)
-            .putExtra("sig", sig)
-            .putExtra("replyUrl", replyUrl)
-            .putExtra("notificationId", notificationId);
-        PendingIntent retryPending = PendingIntent.getBroadcast(
-            context,
-            notificationId,
-            retry,
-            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-        );
-
-        Notification notification = new NotificationCompat.Builder(context, CHANNEL_ID)
+    private static void showCard(
+        Context context,
+        int notificationId,
+        String title,
+        String line,
+        String detail,
+        int color,
+        boolean showRetry,
+        String jobId,
+        String sig,
+        String replyUrl
+    ) {
+        NotificationChannels.ensureJobAlerts(context);
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_notify)
-            .setColor(COLOR_FAIL)
+            .setColor(color)
             .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+            .setContentText(line)
+            .setStyle(new NotificationCompat.BigTextStyle().bigText(detail != null && !detail.isEmpty() ? detail : line))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_ERROR)
             .setDefaults(Notification.DEFAULT_ALL)
-            .setAutoCancel(true)
-            .addAction(new NotificationCompat.Action.Builder(
-                R.drawable.ic_stat_notify,
+            .setAutoCancel(false)
+            .setOnlyAlertOnce(false);
+
+        if (showRetry && jobId != null && sig != null && replyUrl != null) {
+            Intent retry = new Intent(context, DocumentShareRetryReceiver.class)
+                .setAction(ACTION_RETRY)
+                .putExtra("jobId", jobId)
+                .putExtra("sig", sig)
+                .putExtra("replyUrl", replyUrl)
+                .putExtra("notificationId", notificationId);
+            PendingIntent retryPending = PendingIntent.getBroadcast(
+                context,
+                notificationId,
+                retry,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+            );
+            builder.addAction(new NotificationCompat.Action.Builder(
+                0,
                 "Retry",
                 retryPending
-            ).build())
-            .build();
+            ).build());
+        }
 
         try {
-            NotificationManagerCompat.from(context).notify(notificationId, notification);
+            NotificationManagerCompat.from(context).notify(notificationId, builder.build());
         } catch (SecurityException e) {
             Log.w(TAG, "Notifications not permitted", e);
         }
@@ -86,7 +106,7 @@ public class DocumentShareRetryReceiver extends BroadcastReceiver {
         int notificationId = intent.getIntExtra("notificationId", 0);
         if (jobId == null || sig == null || replyUrl == null) return;
 
-        showStatus(context, notificationId, "Retrying send…", COLOR_FAIL, false);
+        showCard(context, notificationId, "Retrying send…", "Sending again", "Sending again", COLOR_FAIL, false, jobId, sig, replyUrl);
         final PendingResult pending = goAsync();
         new Thread(() -> {
             boolean ok = false;
@@ -116,29 +136,12 @@ public class DocumentShareRetryReceiver extends BroadcastReceiver {
                 if (conn != null) conn.disconnect();
             }
             if (ok) {
-                showStatus(context, notificationId, "Document sent", COLOR_OK, true);
+                showCard(context, notificationId, "Document sent", "Sent", "Sent", COLOR_OK, false, null, null, null);
             } else {
-                showStatus(context, notificationId, error, COLOR_FAIL, true);
+                showCard(context, notificationId, "Document send failed", "Tap Retry", error, COLOR_FAIL, true, jobId, sig, replyUrl);
             }
             pending.finish();
         }).start();
     }
 
-    private static void showStatus(Context context, int notificationId, String text, int color, boolean done) {
-        NotificationChannels.ensureJobAlerts(context);
-        Notification notification = new NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_notify)
-            .setColor(color)
-            .setContentTitle(done && color == COLOR_OK ? "Document sent" : "Document send")
-            .setContentText(text)
-            .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(done)
-            .build();
-        try {
-            NotificationManagerCompat.from(context).notify(notificationId, notification);
-        } catch (SecurityException e) {
-            Log.w(TAG, "Notifications not permitted", e);
-        }
-    }
 }
