@@ -12,12 +12,24 @@ const {
 const { friendlyWhatsAppDeliveryError } = require('./whatsapp-error-copy');
 const { notifyFailure, notifySuccess } = require('./document-share-push');
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function handleDocumentShareDelivery(db, statusEvent) {
   const waMessageId = String(statusEvent?.waMessageId || '').trim();
   const status = String(statusEvent?.status || '').toLowerCase();
   if (!waMessageId || !status) return;
 
-  const jobId = await getShareJobIdByWaMessage(waMessageId);
+  // The status webhook can beat the message-id index by a second or two.
+  let jobId = await getShareJobIdByWaMessage(waMessageId);
+  if (!jobId && (status === 'failed' || status === 'delivered' || status === 'read')) {
+    for (const delay of [1000, 2000, 3000]) {
+      await sleep(delay);
+      jobId = await getShareJobIdByWaMessage(waMessageId);
+      if (jobId) break;
+    }
+  }
   if (!jobId) return;
   const job = await getWhatsAppShareJob(jobId);
   if (!job) return;

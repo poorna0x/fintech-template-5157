@@ -5,7 +5,8 @@
  */
 const { renderHtmlToPdf } = require('./generate-pdf');
 const { getServiceSupabase } = require('./whatsapp-helper');
-const { putWhatsAppShareJob, getWhatsAppShareJob, deleteR2Object } = require('./r2-helper');
+const { putWhatsAppShareJob, getWhatsAppShareJob, deleteR2Object, shareWaIndexKey } = require('./r2-helper');
+const { friendlyWhatsAppDeliveryError } = require('./whatsapp-error-copy');
 const { recordDocumentPdfAuthenticityServer } = require('./document-pdf-authenticity-record');
 const { createAndSendAcceptInvite } = require('./document-accept-helper');
 const { createAndSendEmailAcceptInvite } = require('./document-accept-email-helper');
@@ -143,23 +144,23 @@ async function sendWhatsAppPdf(job, pdfBase64, userId) {
   return { ok: true, error: '', waMessageIds };
 }
 
-/** Status can land before the WhatsApp id is indexed. Apply it once the index exists. */
+/** Read WhatsApp's saved status and push from this job. Do not depend on the webhook finding the index. */
 async function catchUpWhatsAppDelivery(db, job) {
   const ids = [...new Set((job.waMessageIds || []).map((id) => String(id || '').trim()).filter(Boolean))];
   if (!db || !ids.length) return null;
+  if (job.successPushed) return 'sent';
+  if (job.deliveryFailed) return 'failed';
   const { data, error } = await db
     .from('whatsapp_messages')
     .select('wa_message_id, status, error_message')
     .in('wa_message_id', ids);
   if (error || !data?.length) return null;
-  const { handleDocumentShareDelivery } = require('./document-share-delivery');
   const failed = data.find((row) => String(row.status || '').toLowerCase() === 'failed');
   if (failed) {
-    await handleDocumentShareDelivery(db, {
-      waMessageId: failed.wa_message_id,
-      status: 'failed',
-      errorMessage: failed.error_message,
-    });
+    job.deliveryFailed = true;
+    job.lastError = friendlyWhatsAppDeliveryError(failed.error_message, null, null);
+    await putWhatsAppShareJob(job.id, job);
+    await notifyFailure(db, job, `WhatsApp: ${job.lastError}`);
     return 'failed';
   }
   const ready = ids.every((id) => {
@@ -168,11 +169,12 @@ async function catchUpWhatsAppDelivery(db, job) {
     return status === 'delivered' || status === 'read';
   });
   if (!ready) return null;
-  const first = data.find((row) => row.wa_message_id === ids[0]);
-  await handleDocumentShareDelivery(db, {
-    waMessageId: ids[0],
-    status: String(first?.status || 'delivered').toLowerCase(),
-  });
+  job.successPushed = true;
+  job.pendingWhatsApp = false;
+  await putWhatsAppShareJob(job.id, job);
+  await notifySuccess(db, job);
+  await deleteR2Object(`whatsapp/share-jobs/${job.id}.json`);
+  for (const id of ids) await deleteR2Object(shareWaIndexKey(id));
   return 'sent';
 }
 
@@ -180,9 +182,9 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** Delivery often arrives a few seconds after Meta accepts the PDF. */
+/** Delivery often lands after Meta accepts the PDF. Keep checking for about two minutes. */
 async function waitForWhatsAppSettlement(db, job) {
-  const delays = [0, 2000, 2000, 3000, 4000, 5000];
+  const delays = [0, 2000, 3000, 5000, 8000, 10000, 15000, 15000, 20000, 20000, 20000];
   for (const delay of delays) {
     if (delay) await sleep(delay);
     const settled = await catchUpWhatsAppDelivery(db, job);
