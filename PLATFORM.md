@@ -13,7 +13,7 @@ Staff use it every day. Customers never log into the CRM. They use the public we
 | | Hydrogen RO | Eleven RO |
 |---|---|---|
 | Site | hydrogenro.com | elevenro.com |
-| Phone | +91 88849 44288 | +91 98806 93311 |
+| Phone | +91 98869 44288 | +91 98806 93311 |
 | Email | mail@hydrogenro.com | mail@elevenro.com |
 | Public positioning | City-wide Bengaluru, same-day RO, commercial plants | Same platform; South Bangalore–led site |
 
