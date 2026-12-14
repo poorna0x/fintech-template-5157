@@ -176,6 +176,21 @@ async function catchUpWhatsAppDelivery(db, job) {
   return 'sent';
 }
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Delivery often arrives a few seconds after Meta accepts the PDF. */
+async function waitForWhatsAppSettlement(db, job) {
+  const delays = [0, 2000, 2000, 3000, 4000, 5000];
+  for (const delay of delays) {
+    if (delay) await sleep(delay);
+    const settled = await catchUpWhatsAppDelivery(db, job);
+    if (settled) return settled;
+  }
+  return null;
+}
+
 async function runDocumentShare(job) {
   const db = getServiceSupabase();
   const userId = job.sentByUserId || null;
@@ -317,7 +332,7 @@ async function runDocumentShare(job) {
     job.pendingWhatsApp = true;
     job.waMessageIds = waMessageIds;
     await putWhatsAppShareJob(job.id, job);
-    const settled = await catchUpWhatsAppDelivery(db, job);
+    const settled = await waitForWhatsAppSettlement(db, job);
     if (settled === 'failed') return { ok: false, error: 'WhatsApp delivery failed' };
     if (settled === 'sent') return { ok: true };
     return { ok: true, pendingDelivery: true };

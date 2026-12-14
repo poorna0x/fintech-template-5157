@@ -27,6 +27,7 @@ const { handleUnsolicitedInboundMedia } = require('./whatsapp-unsolicited-media'
 const { handlePayQrWatchInbound } = require('./whatsapp-pay-qr-helper');
 const { handlePdfAuthenticityOtpInbound } = require('./whatsapp-pdf-authenticity-otp');
 const { handleDocumentAcceptInbound } = require('./document-accept-inbound');
+const { handleDocumentShareDelivery } = require('./document-share-delivery');
 
 function readRawBody(event) {
   if (!event.body) return '';
@@ -233,7 +234,6 @@ async function persistStatuses(db, value, summaries) {
     if (st.id) {
       await updateWhatsAppMessageStatus(db, st.id, status, errMsg);
       try {
-        const { handleDocumentShareDelivery } = require('./document-share-delivery');
         await handleDocumentShareDelivery(db, {
           waMessageId: st.id,
           status,
