@@ -1,7 +1,8 @@
 // Scheduled: every day at 9:00 AM IST (03:30 UTC — see netlify.toml).
-// Pushes one notification per reminder / pending payment due today to all
-// admin phones. Pending payments include a native WhatsApp action (admin APK);
-// tap always deep-links into Settings on that customer.
+// Pushes one notification per reminder due today, and one pending-payment
+// card per customer (duplicate rows for the same customer are skipped).
+// Copy is msgTitle/msgBody so the phone does not also draw a second tray
+// card from data keys named title/body. Tap opens Settings on that reminder.
 
 const { createClient } = require('@supabase/supabase-js');
 const { getMessaging, isStaleTokenError, getAdminFcmTokens, sendAdminMulticast, pruneAdminFcmTokens } = require('./fcm-helper');
@@ -303,9 +304,15 @@ exports.handler = async (event) => {
   let sent = 0;
   let customerWhatsAppSent = 0;
   const staleTokens = new Set();
+  const pushedPendingCustomers = new Set();
 
   for (const r of rows) {
     const isPending = (r.title || '').trim() === PENDING_PAYMENT_TITLE;
+    if (isPending && r.entity_id) {
+      const customerKey = String(r.entity_id);
+      if (pushedPendingCustomers.has(customerKey)) continue;
+      pushedPendingCustomers.add(customerKey);
+    }
     const reminderId = String(r.id);
     const tag = `admin_reminder_${reminderId}`;
 
@@ -319,9 +326,7 @@ exports.handler = async (event) => {
       const serviceBrand =
         (r.entity_id && brandByCustomerId.get(r.entity_id)) || 'elevenro';
       const title = `Pending ₹${amount.toLocaleString('en-IN', { maximumFractionDigits: 0 })} — ${customerName}`;
-      const body = phone
-        ? `Due ${dueDate || 'today'} — tap Open or WhatsApp from the notification`
-        : `Due ${dueDate || 'today'} — tap to open Pending payments`;
+      const body = `Due ${dueDate || 'today'} — tap to open Pending payments`;
 
       let whatsappText = '';
       try {
@@ -348,11 +353,9 @@ exports.handler = async (event) => {
         amount: amountStr,
         dueDate,
         entityId: r.entity_id ? String(r.entity_id) : '',
-        phone,
         serviceBrand,
-        whatsappText: whatsappText || '',
-        title,
-        body,
+        msgTitle: title,
+        msgBody: body,
         color: COLOR_PENDING,
         tag,
       };
@@ -361,7 +364,7 @@ exports.handler = async (event) => {
         const res = await sendAdminMulticast(db, messaging, {
           tokens,
           data,
-          android: { priority: 'high' },
+          android: { priority: 'high', collapseKey: tag },
         });
         sent += res.successCount;
         res.responses.forEach((resp, i) => {
@@ -398,8 +401,8 @@ exports.handler = async (event) => {
       kind: 'general',
       panel: 'reminders',
       reminderId,
-      title,
-      body,
+      msgTitle: title,
+      msgBody: body,
       color: COLOR_GENERAL,
       tag,
     };
@@ -408,7 +411,7 @@ exports.handler = async (event) => {
       const res = await sendAdminMulticast(db, messaging, {
         tokens,
         data,
-        android: { priority: 'high' },
+        android: { priority: 'high', collapseKey: tag },
       });
       sent += res.successCount;
       res.responses.forEach((resp, i) => {

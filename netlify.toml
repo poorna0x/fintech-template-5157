@@ -78,8 +78,8 @@
 [functions."morning-parts-check"]
   schedule = "5 3 * * *"
 
-# Morning reminders: 9:00 AM IST = 03:30 UTC. General reminders + pending
-# payments due today → admin phones (WhatsApp action on pending payments).
+# Morning reminders: 9:00 AM IST = 03:30 UTC. General reminders + one
+# pending-payment card per customer due today → admin phones.
 [functions."admin-reminders-push"]
   schedule = "30 3 * * *"
 

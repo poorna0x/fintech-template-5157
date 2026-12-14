@@ -91,7 +91,7 @@
             android:name=".ExpenseReviewReceiver"
             android:exported="false" />
 
-        <!-- Morning reminder / pending-payment push (WhatsApp + Open actions) -->
+        <!-- Morning reminder / pending-payment push (Open action) -->
         <receiver
             android:name=".ReminderPushReceiver"
             android:exported="false" />
