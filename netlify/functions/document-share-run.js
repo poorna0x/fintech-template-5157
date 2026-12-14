@@ -6,54 +6,18 @@
 const { renderHtmlToPdf } = require('./generate-pdf');
 const { getServiceSupabase } = require('./whatsapp-helper');
 const { putWhatsAppShareJob, getWhatsAppShareJob, deleteR2Object } = require('./r2-helper');
-const { getMessaging, getAdminFcmTokens, sendAdminMulticast } = require('./fcm-helper');
 const { recordDocumentPdfAuthenticityServer } = require('./document-pdf-authenticity-record');
 const { createAndSendAcceptInvite } = require('./document-accept-helper');
 const { createAndSendEmailAcceptInvite } = require('./document-accept-email-helper');
-const { getCashCheckSignSecret } = require('./cash-check-hmac');
-const crypto = require('crypto');
+const {
+  signJob,
+  verifyJobSig,
+  notifySuccess,
+  notifyFailure,
+} = require('./document-share-push');
 
 const WINDOW_ERROR_RE =
   /24\s*hour|customer care window|session|re-?engage|template|131047|131051|132018|outside|expired|business.?initiated|not.?allowed.*session/i;
-
-function signJob(jobId) {
-  const secret = getCashCheckSignSecret();
-  if (!secret) return '';
-  return crypto.createHmac('sha256', secret).update(`document-share|${jobId}`).digest('hex');
-}
-
-function verifyJobSig(jobId, sig) {
-  const expected = signJob(jobId);
-  const provided = String(sig || '').trim();
-  if (!expected || !provided) return false;
-  const a = Buffer.from(expected);
-  const b = Buffer.from(provided);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
-}
-
-function localRetryBase() {
-  const os = require('os');
-  const nets = os.networkInterfaces();
-  for (const list of Object.values(nets)) {
-    for (const net of list || []) {
-      const family = net.family === 4 || net.family === 'IPv4';
-      if (family && !net.internal && net.address) {
-        return `http://${net.address}:8888`;
-      }
-    }
-  }
-  return 'http://127.0.0.1:8888';
-}
-
-function retryEndpoint() {
-  const explicit = String(process.env.DOCUMENT_SHARE_RETRY_URL || '').trim();
-  if (explicit) return explicit;
-  const site = String(process.env.URL || process.env.DEPLOY_PRIME_URL || '').trim();
-  if (site && !/localhost|127\.0\.0\.1/.test(site)) {
-    return `${site.replace(/\/$/, '')}/.netlify/functions/document-share-retry`;
-  }
-  return `${localRetryBase()}/.netlify/functions/document-share-retry`;
-}
 
 function parseHandlerBody(result) {
   try {
@@ -179,94 +143,37 @@ async function sendWhatsAppPdf(job, pdfBase64, userId) {
   return { ok: true, error: '', waMessageIds };
 }
 
-function sentLine(job) {
-  const who = job.customerLabel || job.customerName || 'Customer';
-  const raw = String(job.documentLabel || job.kind || 'Document').trim() || 'Document';
-  const what = raw.charAt(0).toUpperCase() + raw.slice(1);
-  return `${what} sent to ${who}`;
-}
-
-async function notifySuccess(db, job) {
-  const title = 'Document sent';
-  const body = sentLine(job);
-  try {
-    const messaging = await getMessaging(db);
-    const tokens = await getAdminFcmTokens(db, 'document_share');
-    if (!tokens.length) {
-      console.warn('[document-share] no admin tokens for success push');
-      return;
-    }
-    const sent = await sendAdminMulticast(db, messaging, {
-      tokens,
-      notification: { title, body },
-      data: {
-        type: 'document_share_sent',
-        title,
-        body,
-        msgTitle: title,
-        msgBody: body,
-        jobId: job.id,
-        channel: job.channel || '',
-        customerName: job.customerLabel || job.customerName || '',
-        documentRef: job.documentRef || '',
-        tag: `doc-share-${job.id}`.slice(0, 32),
-        channelId: 'job_alerts_v2',
-      },
-      android: {
-        priority: 'high',
-        notification: {
-          channelId: 'job_alerts_v2',
-          tag: `doc-share-${job.id}`.slice(0, 32),
-        },
-      },
+/** Status can land before the WhatsApp id is indexed. Apply it once the index exists. */
+async function catchUpWhatsAppDelivery(db, job) {
+  const ids = [...new Set((job.waMessageIds || []).map((id) => String(id || '').trim()).filter(Boolean))];
+  if (!db || !ids.length) return null;
+  const { data, error } = await db
+    .from('whatsapp_messages')
+    .select('wa_message_id, status, error_message')
+    .in('wa_message_id', ids);
+  if (error || !data?.length) return null;
+  const { handleDocumentShareDelivery } = require('./document-share-delivery');
+  const failed = data.find((row) => String(row.status || '').toLowerCase() === 'failed');
+  if (failed) {
+    await handleDocumentShareDelivery(db, {
+      waMessageId: failed.wa_message_id,
+      status: 'failed',
+      errorMessage: failed.error_message,
     });
-    console.info('[document-share] success push', {
-      success: sent?.successCount || 0,
-      failed: sent?.failureCount || 0,
-    });
-  } catch (err) {
-    console.error('[document-share] success push failed', err?.message || err);
+    return 'failed';
   }
-}
-
-async function notifyFailure(db, job, errorText) {
-  const title = 'Document send failed';
-  const who = job.customerLabel || job.customerName || 'Customer';
-  const what = job.documentLabel || job.kind || 'document';
-  const body = `${what} to ${who} failed. ${String(errorText || 'Unknown error').slice(0, 180)}`;
-  const sig = signJob(job.id);
-  try {
-    const messaging = await getMessaging(db);
-    const tokens = await getAdminFcmTokens(db, 'document_share');
-    if (!tokens.length) {
-      console.warn('[document-share] no admin tokens for failure push');
-      return;
-    }
-    const sent = await sendAdminMulticast(db, messaging, {
-      tokens,
-      data: {
-        type: 'document_share_failed',
-        title,
-        body,
-        msgTitle: title,
-        msgBody: body,
-        jobId: job.id,
-        sig,
-        replyUrl: retryEndpoint(),
-        channel: job.channel || '',
-        customerName: who,
-        documentRef: job.documentRef || '',
-        tag: `doc-share-${job.id}`.slice(0, 32),
-      },
-      android: { priority: 'high' },
-    });
-    console.info('[document-share] failure push', {
-      success: sent?.successCount || 0,
-      failed: sent?.failureCount || 0,
-    });
-  } catch (err) {
-    console.error('[document-share] failure push failed', err?.message || err);
-  }
+  const ready = ids.every((id) => {
+    const row = data.find((item) => item.wa_message_id === id);
+    const status = String(row?.status || '').toLowerCase();
+    return status === 'delivered' || status === 'read';
+  });
+  if (!ready) return null;
+  const first = data.find((row) => row.wa_message_id === ids[0]);
+  await handleDocumentShareDelivery(db, {
+    waMessageId: ids[0],
+    status: String(first?.status || 'delivered').toLowerCase(),
+  });
+  return 'sent';
 }
 
 async function runDocumentShare(job) {
@@ -400,8 +307,8 @@ async function runDocumentShare(job) {
   }
 
   // WhatsApp's API says "accepted" before it knows the number has WhatsApp.
-  // Hold the success push until the delivery webhook says sent, or fail it
-  // when Meta reports the number is not on WhatsApp.
+  // Push success only after delivered/read, and failure when Meta says the
+  // number has no WhatsApp. If that status already arrived, apply it now.
   if (wantWa && waMessageIds.length) {
     const { putShareWaIndex } = require('./r2-helper');
     for (const id of waMessageIds) {
@@ -410,6 +317,9 @@ async function runDocumentShare(job) {
     job.pendingWhatsApp = true;
     job.waMessageIds = waMessageIds;
     await putWhatsAppShareJob(job.id, job);
+    const settled = await catchUpWhatsAppDelivery(db, job);
+    if (settled === 'failed') return { ok: false, error: 'WhatsApp delivery failed' };
+    if (settled === 'sent') return { ok: true };
     return { ok: true, pendingDelivery: true };
   }
 

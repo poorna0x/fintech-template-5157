@@ -10,6 +10,7 @@ const {
   shareWaIndexKey,
 } = require('./r2-helper');
 const { friendlyWhatsAppDeliveryError } = require('./whatsapp-error-copy');
+const { notifyFailure, notifySuccess } = require('./document-share-push');
 
 async function handleDocumentShareDelivery(db, statusEvent) {
   const waMessageId = String(statusEvent?.waMessageId || '').trim();
@@ -20,8 +21,6 @@ async function handleDocumentShareDelivery(db, statusEvent) {
   if (!jobId) return;
   const job = await getWhatsAppShareJob(jobId);
   if (!job) return;
-
-  const { notifyFailure, notifySuccess } = require('./document-share-run');
 
   if (status === 'failed') {
     if (job.deliveryFailed) return;
