@@ -241,6 +241,12 @@ import { enrichJobsWithAfterPhotosIfNeeded } from '@/lib/jobReportPhotos';
 import { stickerPhotoUrlsFromJob } from '@/lib/brandSticker';
 import {
   readAdminDashboardCache,
+  getRememberedAdminJobCounts,
+  getRememberedCustomerAmcStatus,
+  getRememberedCustomerExpiredAmcStatus,
+  getRememberedCustomerPriorServiceStatus,
+  getRememberedFollowUpGlowJobs,
+  rememberAdminHomeChrome,
   clearAdminDashboardCache,
   invalidateAdminDashboardCaches,
   getModuleOngoingJobsSnapshot,
@@ -409,7 +415,12 @@ const AdminDashboard = () => {
     deriveCustomersFromJobs(seedJobs)
   );
   const [jobs, setJobs] = useState<Job[]>(() => seedJobs);
-  const [allFollowUpJobs, setAllFollowUpJobs] = useState<Job[]>([]); // All follow-up jobs for glow effect
+  const [allFollowUpJobs, setAllFollowUpJobs] = useState<Job[]>(
+    () => (getRememberedFollowUpGlowJobs() as Job[] | null) ?? []
+  );
+  const [followUpGlowReady, setFollowUpGlowReady] = useState(
+    () => getRememberedFollowUpGlowJobs() != null
+  );
   const [followUpDisplaySettings, setFollowUpDisplaySettings] = useState(
     readFollowUpDisplaySettings
   );
@@ -480,9 +491,21 @@ const AdminDashboard = () => {
   /** After idle resume / cross-device drift, skip instant tab cache until the next fetch lands. */
   const [tabCachesStale, setTabCachesStale] = useState(false);
   const [isResumeListSyncing, setIsResumeListSyncing] = useState(false);
-  const [customerAMCStatus, setCustomerAMCStatus] = useState<Record<string, boolean>>({}); // Map customer ID to hasActiveAMC
-  const [customerExpiredAmcStatus, setCustomerExpiredAmcStatus] = useState<Record<string, boolean>>({});
-  const [customerPriorServiceStatus, setCustomerPriorServiceStatus] = useState<Record<string, boolean>>({}); // ≥1 completed job
+  const [customerAMCStatus, setCustomerAMCStatus] = useState<Record<string, boolean>>(
+    () => getRememberedCustomerAmcStatus() ?? {}
+  );
+  const [customerExpiredAmcStatus, setCustomerExpiredAmcStatus] = useState<Record<string, boolean>>(
+    () => getRememberedCustomerExpiredAmcStatus() ?? {}
+  );
+  const [amcColorsReady, setAmcColorsReady] = useState(
+    () => getRememberedCustomerAmcStatus() != null || getRememberedCustomerExpiredAmcStatus() != null
+  );
+  const [customerPriorServiceStatus, setCustomerPriorServiceStatus] = useState<Record<string, boolean>>(
+    () => getRememberedCustomerPriorServiceStatus() ?? {}
+  );
+  const [priorServiceReady, setPriorServiceReady] = useState(
+    () => getRememberedCustomerPriorServiceStatus() != null
+  );
   const [searchTerm, setSearchTerm] = useState('');
   const [searchQuery, setSearchQuery] = useState(''); // For the input field
   const [isSearching, setIsSearching] = useState(false);
@@ -1404,17 +1427,38 @@ const AdminDashboard = () => {
   }, [completedDayProfitRevealed]);
 
   // Job counts for stats cards (loaded separately)
+  const [jobCountsKnown, setJobCountsKnown] = useState(
+    () => getRememberedAdminJobCounts() != null
+  );
   const [jobCounts, setJobCounts] = useState<{ongoing: number; followup: number; denied: number; completed: number}>(() =>
-    initialDashboardCache?.countsExcludeAmcFollowUps ===
-      followUpDisplaySettings.countOnlyNonAmcFollowUps &&
-    initialDashboardCache?.followUpCountDueWithinDays === FOLLOW_UP_COUNT_DUE_WITHIN_DAYS
-      ? initialDashboardCache.jobCounts
-      : {
-    ongoing: 0,
-    followup: 0,
-    denied: 0,
-    completed: 0
-  });
+    getRememberedAdminJobCounts() ?? {
+      ongoing: 0,
+      followup: 0,
+      denied: 0,
+      completed: 0,
+    }
+  );
+
+  useEffect(() => {
+    if (!jobCountsKnown && !amcColorsReady && !priorServiceReady && !followUpGlowReady) return;
+    rememberAdminHomeChrome({
+      jobCounts: jobCountsKnown ? jobCounts : null,
+      customerAmcStatus: amcColorsReady ? customerAMCStatus : null,
+      customerExpiredAmcStatus: amcColorsReady ? customerExpiredAmcStatus : null,
+      customerPriorServiceStatus: priorServiceReady ? customerPriorServiceStatus : null,
+      followUpGlowJobs: followUpGlowReady ? allFollowUpJobs : null,
+    });
+  }, [
+    jobCountsKnown,
+    jobCounts,
+    amcColorsReady,
+    customerAMCStatus,
+    customerExpiredAmcStatus,
+    priorServiceReady,
+    customerPriorServiceStatus,
+    followUpGlowReady,
+    allFollowUpJobs,
+  ]);
   const [selectedJobPhotos, setSelectedJobPhotos] = useState<{jobId: string, photos: string[], type: 'before' | 'after'} | null>(null);
   const [jobToDelete, setJobToDelete] = useState<Job | null>(null);
   const [deleteJobDialogOpen, setDeleteJobDialogOpen] = useState(false);
@@ -1809,6 +1853,7 @@ const AdminDashboard = () => {
         // ignore
       } else if (data) {
         setJobCounts(data);
+        setJobCountsKnown(true);
       }
     } catch {
       // ignore
@@ -2019,12 +2064,19 @@ const AdminDashboard = () => {
         setTotalPages,
         setTechnicians,
         setJobCounts,
+        setJobCountsKnown,
+        setCustomerAMCStatus,
+        setCustomerExpiredAmcStatus,
+        setCustomerPriorServiceStatus,
+        setAllFollowUpJobs,
         ongoingJobsSnapshotRef,
         techniciansRef,
-        countOnlyNonAmcFollowUps: followUpDisplaySettings.countOnlyNonAmcFollowUps,
       });
+      if (snap.customerAmcStatus || snap.customerExpiredAmcStatus) setAmcColorsReady(true);
+      if (snap.customerPriorServiceStatus) setPriorServiceReady(true);
+      if (snap.followUpGlowJobs) setFollowUpGlowReady(true);
     },
-    [followUpDisplaySettings.countOnlyNonAmcFollowUps]
+    []
   );
 
   const loadDashboardSecondary = useCallback(
@@ -2036,9 +2088,11 @@ const AdminDashboard = () => {
         setTechniciansForReports,
         setAllFollowUpJobs,
         loadBrandsAndModels,
-        countOnlyNonAmcFollowUps: followUpDisplaySettings.countOnlyNonAmcFollowUps,
+        markAmcColorsReady: () => setAmcColorsReady(true),
+        markPriorServiceReady: () => setPriorServiceReady(true),
+        markFollowUpGlowReady: () => setFollowUpGlowReady(true),
       }),
-    [loadBrandsAndModels, followUpDisplaySettings.countOnlyNonAmcFollowUps]
+    [loadBrandsAndModels]
   );
 
   const amcAutoCreateAttemptedRef = useRef(false);
@@ -2085,11 +2139,11 @@ const AdminDashboard = () => {
         ongoingJobsSnapshotRef,
         setLoading,
         setJobCounts,
+        setJobCountsKnown,
         setTechnicians,
         setJobs,
         setTotalCount,
         setTotalPages,
-        countOnlyNonAmcFollowUps: followUpDisplaySettings.countOnlyNonAmcFollowUps,
       }),
     [
       statusFilter,
@@ -2098,7 +2152,6 @@ const AdminDashboard = () => {
       scheduleFollowUpPromotion,
       loadFilteredJobs,
       loadDashboardSecondary,
-      followUpDisplaySettings.countOnlyNonAmcFollowUps,
     ]
   );
 
@@ -2659,7 +2712,10 @@ const AdminDashboard = () => {
     void db.jobs
       .getFollowUpForGlow({ excludeAmc: followUpDisplaySettings.countOnlyNonAmcFollowUps })
       .then(({ data }) => {
-        if (data) setAllFollowUpJobs(data as Job[]);
+        if (data) {
+          setAllFollowUpJobs(data as Job[]);
+          setFollowUpGlowReady(true);
+        }
       })
       .catch(() => {});
     if (statusFilter === 'RESCHEDULED') {
@@ -2695,7 +2751,10 @@ const AdminDashboard = () => {
         db.jobs.getFollowUpForGlow({
           excludeAmc: followUpDisplaySettings.countOnlyNonAmcFollowUps,
         }).then(({ data }) => {
-          if (data) setAllFollowUpJobs(data as Job[]);
+          if (data) {
+            setAllFollowUpJobs(data as Job[]);
+            setFollowUpGlowReady(true);
+          }
         }).catch(() => {}),
       ]);
     } finally {
@@ -5431,6 +5490,7 @@ const AdminDashboard = () => {
       const amcIndicators = buildCustomerAmcIndicatorMaps(data, getTodayLocalDate());
       setCustomerAMCStatus(amcIndicators.active);
       setCustomerExpiredAmcStatus(amcIndicators.expired);
+      setAmcColorsReady(true);
     } catch (error) {
       console.error('Error reloading AMC status:', error);
     }
@@ -5440,6 +5500,7 @@ const AdminDashboard = () => {
     try {
       const map = await fetchCustomerIdsWithCompletedJobsMap();
       setCustomerPriorServiceStatus(map);
+      setPriorServiceReady(true);
     } catch (error) {
       console.error('Error reloading prior-service status:', error);
     }
@@ -6972,6 +7033,7 @@ const AdminDashboard = () => {
             switchJobTab(filter as AdminStatusFilter);
           }}
           jobCounts={jobCounts}
+          countsKnown={jobCountsKnown}
           pendingJobs={pendingJobs}
           inProgressJobs={inProgressJobs}
           allJobs={allFollowUpJobs}
@@ -7572,7 +7634,10 @@ const AdminDashboard = () => {
             db.jobs
               .getFollowUpForGlow()
               .then(({ data }) => {
-                if (data) setAllFollowUpJobs(data as Job[]);
+                if (data) {
+                  setAllFollowUpJobs(data as Job[]);
+                  setFollowUpGlowReady(true);
+                }
               })
               .catch(() => {});
           }

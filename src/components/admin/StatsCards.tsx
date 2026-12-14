@@ -16,6 +16,7 @@ interface StatsCardsProps {
   pendingJobs: Job[];
   inProgressJobs: Job[];
   allJobs?: Job[]; // All jobs to check for follow-up dates
+  countsKnown?: boolean;
 }
 
 export const StatsCards: React.FC<StatsCardsProps> = ({
@@ -25,7 +26,14 @@ export const StatsCards: React.FC<StatsCardsProps> = ({
   pendingJobs,
   inProgressJobs,
   allJobs = [],
+  countsKnown = true,
 }) => {
+  const countText = (value: number) =>
+    countsKnown ? (
+      value
+    ) : (
+      <span className="inline-block h-7 w-8 animate-pulse rounded bg-gray-200 align-middle" />
+    );
   const followUpGlowEnabled = useFollowUpGlowEnabled();
 
   // Helper: format date as local YYYY-MM-DD (avoid UTC/toISOString mismatch)
@@ -104,13 +112,15 @@ export const StatsCards: React.FC<StatsCardsProps> = ({
           <Wrench className={`h-5 w-5 sm:h-4 sm:w-4 ${statusFilter === 'ONGOING' ? 'text-blue-600' : 'text-blue-600'}`} />
           <div className="text-right">
             <div className={`text-lg font-bold sm:text-2xl ${statusFilter === 'ONGOING' ? 'text-blue-900' : 'text-gray-900'}`}>
-              {jobCounts.ongoing}
+              {countText(jobCounts.ongoing)}
             </div>
             <p className="text-xs text-gray-500">Ongoing</p>
           </div>
         </div>
         <p className="text-xs text-gray-500">
-            {pendingJobs.length} pending, {inProgressJobs.length} in progress
+            {countsKnown
+              ? `${pendingJobs.length} pending, ${inProgressJobs.length} in progress`
+              : '\u00a0'}
           </p>
       </Card>
 
@@ -134,7 +144,7 @@ export const StatsCards: React.FC<StatsCardsProps> = ({
           <CalendarPlus className={`h-5 w-5 sm:h-4 sm:w-4 ${statusFilter === 'RESCHEDULED' ? 'text-indigo-600' : 'text-indigo-600'}`} />
           <div className="text-right">
             <div className={`text-lg font-bold sm:text-2xl ${statusFilter === 'RESCHEDULED' ? 'text-indigo-900' : 'text-gray-900'}`}>
-              {jobCounts.followup}
+              {countText(jobCounts.followup)}
             </div>
             <p className="text-xs text-gray-500">Followup</p>
           </div>
@@ -164,7 +174,7 @@ export const StatsCards: React.FC<StatsCardsProps> = ({
           <XCircle className={`h-5 w-5 sm:h-4 sm:w-4 ${statusFilter === 'CANCELLED' ? 'text-red-600' : 'text-red-600'}`} />
           <div className="text-right">
             <div className={`text-lg font-bold sm:text-2xl ${statusFilter === 'CANCELLED' ? 'text-red-900' : 'text-gray-900'}`}>
-              {jobCounts.denied}
+              {countText(jobCounts.denied)}
             </div>
             <p className="text-xs text-gray-500">Denied</p>
           </div>
@@ -194,7 +204,7 @@ export const StatsCards: React.FC<StatsCardsProps> = ({
           <CheckCircle className={`h-5 w-5 sm:h-4 sm:w-4 ${statusFilter === 'COMPLETED' ? 'text-green-600' : 'text-green-600'}`} />
           <div className="text-right">
             <div className={`text-lg font-bold sm:text-2xl ${statusFilter === 'COMPLETED' ? 'text-green-900' : 'text-gray-900'}`}>
-              {jobCounts.completed}
+              {countText(jobCounts.completed)}
             </div>
             <p className="text-xs text-gray-500">Completed</p>
           </div>

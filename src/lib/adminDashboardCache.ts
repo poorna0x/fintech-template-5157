@@ -10,12 +10,26 @@ export type AdminJobCounts = {
   completed: number;
 };
 
+export type AdminFlagMap = Record<string, boolean>;
+
 export type AdminDashboardSnapshot = {
   savedAt: number;
   jobs: unknown[];
   technicianRows: unknown[];
   jobCounts: AdminJobCounts;
+  /** Last AMC / returning-customer colors and follow-up glow, so Home does not flash empty. */
+  customerAmcStatus?: AdminFlagMap;
+  customerExpiredAmcStatus?: AdminFlagMap;
+  customerPriorServiceStatus?: AdminFlagMap;
+  followUpGlowJobs?: unknown[];
 };
+
+/** Last good home chrome. Survives leaving Home; session snapshot survives reopening the app. */
+let moduleJobCounts: AdminJobCounts | null = null;
+let moduleCustomerAmcStatus: AdminFlagMap | null = null;
+let moduleCustomerExpiredAmcStatus: AdminFlagMap | null = null;
+let moduleCustomerPriorServiceStatus: AdminFlagMap | null = null;
+let moduleFollowUpGlowJobs: unknown[] | null = null;
 
 let inflightPrefetch: Promise<AdminDashboardSnapshot | null> | null = null;
 
@@ -136,6 +150,74 @@ export function clearModuleJobsListCache(): void {
   moduleJobsListCache.clear();
 }
 
+function rememberedOrSnap<T>(moduleValue: T | null, fromSnap: T | undefined): T | null {
+  if (moduleValue != null) return moduleValue;
+  return fromSnap ?? null;
+}
+
+export function getRememberedAdminJobCounts(): AdminJobCounts | null {
+  return rememberedOrSnap(moduleJobCounts, readAdminDashboardCache()?.jobCounts);
+}
+
+export function getRememberedCustomerAmcStatus(): AdminFlagMap | null {
+  return rememberedOrSnap(moduleCustomerAmcStatus, readAdminDashboardCache()?.customerAmcStatus);
+}
+
+export function getRememberedCustomerExpiredAmcStatus(): AdminFlagMap | null {
+  return rememberedOrSnap(
+    moduleCustomerExpiredAmcStatus,
+    readAdminDashboardCache()?.customerExpiredAmcStatus
+  );
+}
+
+export function getRememberedCustomerPriorServiceStatus(): AdminFlagMap | null {
+  return rememberedOrSnap(
+    moduleCustomerPriorServiceStatus,
+    readAdminDashboardCache()?.customerPriorServiceStatus
+  );
+}
+
+export function getRememberedFollowUpGlowJobs(): unknown[] | null {
+  return rememberedOrSnap(moduleFollowUpGlowJobs, readAdminDashboardCache()?.followUpGlowJobs);
+}
+
+export function rememberAdminHomeChrome(partial: {
+  jobCounts?: AdminJobCounts | null;
+  customerAmcStatus?: AdminFlagMap | null;
+  customerExpiredAmcStatus?: AdminFlagMap | null;
+  customerPriorServiceStatus?: AdminFlagMap | null;
+  followUpGlowJobs?: unknown[] | null;
+}): void {
+  if (partial.jobCounts != null) moduleJobCounts = partial.jobCounts;
+  if (partial.customerAmcStatus != null) moduleCustomerAmcStatus = partial.customerAmcStatus;
+  if (partial.customerExpiredAmcStatus != null) {
+    moduleCustomerExpiredAmcStatus = partial.customerExpiredAmcStatus;
+  }
+  if (partial.customerPriorServiceStatus != null) {
+    moduleCustomerPriorServiceStatus = partial.customerPriorServiceStatus;
+  }
+  if (partial.followUpGlowJobs != null) moduleFollowUpGlowJobs = partial.followUpGlowJobs;
+
+  const snap = readAdminDashboardCache();
+  if (!snap) return;
+  writeAdminDashboardCache({
+    ...snap,
+    jobCounts: partial.jobCounts ?? snap.jobCounts,
+    ...(partial.customerAmcStatus != null
+      ? { customerAmcStatus: partial.customerAmcStatus }
+      : {}),
+    ...(partial.customerExpiredAmcStatus != null
+      ? { customerExpiredAmcStatus: partial.customerExpiredAmcStatus }
+      : {}),
+    ...(partial.customerPriorServiceStatus != null
+      ? { customerPriorServiceStatus: partial.customerPriorServiceStatus }
+      : {}),
+    ...(partial.followUpGlowJobs != null
+      ? { followUpGlowJobs: partial.followUpGlowJobs }
+      : {}),
+  });
+}
+
 export function readAdminDashboardCache(): AdminDashboardSnapshot | null {
   if (typeof window === 'undefined') return null;
   try {
@@ -163,21 +245,50 @@ export function ongoingCountDeltaForDeletedStatus(status: string | null | undefi
 export function adjustCachedAdminOngoingCount(delta: number): void {
   const snap = readAdminDashboardCache();
   if (!snap?.jobCounts) return;
+  const jobCounts = {
+    ...snap.jobCounts,
+    ongoing: Math.max(0, (snap.jobCounts.ongoing || 0) + delta),
+  };
+  moduleJobCounts = jobCounts;
   writeAdminDashboardCache({
     ...snap,
-    jobCounts: {
-      ...snap.jobCounts,
-      ongoing: Math.max(0, (snap.jobCounts.ongoing || 0) + delta),
-    },
+    jobCounts,
   });
+}
+
+function chromeFromMemory(snapshot: AdminDashboardSnapshot): AdminDashboardSnapshot {
+  return {
+    ...snapshot,
+    ...(snapshot.customerAmcStatus == null && moduleCustomerAmcStatus
+      ? { customerAmcStatus: moduleCustomerAmcStatus }
+      : {}),
+    ...(snapshot.customerExpiredAmcStatus == null && moduleCustomerExpiredAmcStatus
+      ? { customerExpiredAmcStatus: moduleCustomerExpiredAmcStatus }
+      : {}),
+    ...(snapshot.customerPriorServiceStatus == null && moduleCustomerPriorServiceStatus
+      ? { customerPriorServiceStatus: moduleCustomerPriorServiceStatus }
+      : {}),
+    ...(snapshot.followUpGlowJobs == null && moduleFollowUpGlowJobs
+      ? { followUpGlowJobs: moduleFollowUpGlowJobs }
+      : {}),
+  };
 }
 
 export function writeAdminDashboardCache(snapshot: AdminDashboardSnapshot): void {
   if (typeof window === 'undefined') return;
+  if (snapshot.jobCounts) moduleJobCounts = snapshot.jobCounts;
+  const full = chromeFromMemory(snapshot);
   try {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(full));
   } catch {
-    /* quota */
+    try {
+      const slim: AdminDashboardSnapshot = { ...full };
+      delete slim.customerPriorServiceStatus;
+      delete slim.followUpGlowJobs;
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(slim));
+    } catch {
+      /* quota */
+    }
   }
 }
 
@@ -193,6 +304,11 @@ export function clearAdminDashboardCache(): void {
   moduleJobsListCache.clear();
   moduleDashboardSessionReady = false;
   moduleUiState = defaultUiState();
+  moduleJobCounts = null;
+  moduleCustomerAmcStatus = null;
+  moduleCustomerExpiredAmcStatus = null;
+  moduleCustomerPriorServiceStatus = null;
+  moduleFollowUpGlowJobs = null;
 }
 
 /**

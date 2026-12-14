@@ -2,6 +2,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { toast } from 'sonner';
 import type { AdminDashboardSnapshot, AdminStatusFilter } from '@/lib/adminDashboardCache';
 import {
+  rememberAdminHomeChrome,
   setModuleOngoingJobsSnapshot,
   writeAdminDashboardCache,
 } from '@/lib/adminDashboardCache';
@@ -30,6 +31,11 @@ export function applyAdminDashboardSnapshot(
     setTotalPages: Dispatch<SetStateAction<number>>;
     setTechnicians: Dispatch<SetStateAction<Technician[]>>;
     setJobCounts: Dispatch<SetStateAction<any>>;
+    setJobCountsKnown?: Dispatch<SetStateAction<boolean>>;
+    setCustomerAMCStatus?: Dispatch<SetStateAction<Record<string, boolean>>>;
+    setCustomerExpiredAmcStatus?: Dispatch<SetStateAction<Record<string, boolean>>>;
+    setCustomerPriorServiceStatus?: Dispatch<SetStateAction<Record<string, boolean>>>;
+    setAllFollowUpJobs?: Dispatch<SetStateAction<Job[]>>;
     ongoingJobsSnapshotRef: MutableRefObject<Job[]>;
     techniciansRef: MutableRefObject<Technician[]>;
   }
@@ -43,7 +49,21 @@ export function applyAdminDashboardSnapshot(
   const transformed = (snap.technicianRows as any[]).map(transformTechnicianData);
   handlers.techniciansRef.current = transformed;
   handlers.setTechnicians(transformed);
-  handlers.setJobCounts(snap.jobCounts);
+  if (snap.jobCounts) {
+    rememberAdminHomeChrome({ jobCounts: snap.jobCounts });
+    handlers.setJobCounts(snap.jobCounts);
+    handlers.setJobCountsKnown?.(true);
+  }
+  if (snap.customerAmcStatus) handlers.setCustomerAMCStatus?.(snap.customerAmcStatus);
+  if (snap.customerExpiredAmcStatus) {
+    handlers.setCustomerExpiredAmcStatus?.(snap.customerExpiredAmcStatus);
+  }
+  if (snap.customerPriorServiceStatus) {
+    handlers.setCustomerPriorServiceStatus?.(snap.customerPriorServiceStatus);
+  }
+  if (snap.followUpGlowJobs) {
+    handlers.setAllFollowUpJobs?.(snap.followUpGlowJobs as Job[]);
+  }
 }
 
 /** Page past the default 1000-row cap so a later contract is not dropped. */
@@ -74,6 +94,9 @@ export async function loadAdminDashboardSecondary(handlers: {
   setTechniciansForReports: Dispatch<SetStateAction<Technician[]>>;
   setAllFollowUpJobs: Dispatch<SetStateAction<Job[]>>;
   loadBrandsAndModels: () => void | Promise<void>;
+  markAmcColorsReady?: () => void;
+  markPriorServiceReady?: () => void;
+  markFollowUpGlowReady?: () => void;
 }) {
   try {
     const [techniciansAllResult, amcContractsResult, priorCompletedMap] =
@@ -87,12 +110,18 @@ export async function loadAdminDashboardSecondary(handlers: {
       amcContractsResult.data,
       getTodayLocalDate()
     );
-    handlers.setCustomerAMCStatus(amcIndicators.active);
-    handlers.setCustomerExpiredAmcStatus(amcIndicators.expired);
+    if (amcContractsResult.error) {
+      console.warn('[AdminDashboard] AMC indicators failed:', amcContractsResult.error);
+    } else {
+      handlers.setCustomerAMCStatus(amcIndicators.active);
+      handlers.setCustomerExpiredAmcStatus(amcIndicators.expired);
+      handlers.markAmcColorsReady?.();
+    }
     handlers.setCustomerPriorServiceStatus((prev) => ({
       ...prev,
       ...priorCompletedMap,
     }));
+    handlers.markPriorServiceReady?.();
 
     if (techniciansAllResult?.data) {
       handlers.setTechniciansForReports(
@@ -104,9 +133,12 @@ export async function loadAdminDashboardSecondary(handlers: {
     void db.jobs
       .getFollowUpForGlow()
       .then(({ data }) => {
-        if (data) handlers.setAllFollowUpJobs(data as Job[]);
+        if (data) {
+          handlers.setAllFollowUpJobs(data as Job[]);
+          handlers.markFollowUpGlowReady?.();
+        }
       })
-      .catch(() => handlers.setAllFollowUpJobs([]));
+      .catch(() => undefined);
   } catch (e) {
     console.warn('[AdminDashboard] Secondary load failed:', e);
   }
@@ -129,6 +161,7 @@ export async function loadAdminDashboardData(
     ongoingJobsSnapshotRef: MutableRefObject<Job[]>;
     setLoading: Dispatch<SetStateAction<boolean>>;
     setJobCounts: Dispatch<SetStateAction<any>>;
+    setJobCountsKnown?: Dispatch<SetStateAction<boolean>>;
     setTechnicians: Dispatch<SetStateAction<Technician[]>>;
     setJobs: Dispatch<SetStateAction<Job[]>>;
     setTotalCount: Dispatch<SetStateAction<number>>;
@@ -167,8 +200,10 @@ export async function loadAdminDashboardData(
           : Promise.resolve({ data: null, error: null }),
     ]);
 
-    if (jobCountsResult.data) {
+    if (jobCountsResult.data && !jobCountsResult.error) {
+      rememberAdminHomeChrome({ jobCounts: jobCountsResult.data });
       ctx.setJobCounts(jobCountsResult.data);
+      ctx.setJobCountsKnown?.(true);
     }
 
     if (techniciansResult.data) {
