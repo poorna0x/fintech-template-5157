@@ -49,7 +49,7 @@ async function handleDocumentShareDelivery(db, statusEvent) {
 
   job.successPushed = true;
   await putWhatsAppShareJob(job.id, job);
-  if (!job.retry) await notifySuccess(db, job);
+  await notifySuccess(db, job);
   if (status === 'delivered' || status === 'read') {
     await deleteR2Object(`whatsapp/share-jobs/${job.id}.json`);
     await deleteR2Object(shareWaIndexKey(waMessageId));

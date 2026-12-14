@@ -414,7 +414,7 @@ async function runDocumentShare(job) {
   }
 
   await deleteR2Object(`whatsapp/share-jobs/${job.id}.json`);
-  if (!job.retry) await notifySuccess(db, job);
+  await notifySuccess(db, job);
   return { ok: true };
 }
 
