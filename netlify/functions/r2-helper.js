@@ -217,6 +217,42 @@ async function uploadOutboundMediaToR2(buffer, mime, filename) {
   return uploadWhatsAppMediaToR2(buffer, mime, filename, 'outbound');
 }
 
+/** Private JSON for a background document share (retry after the app is closed). */
+async function putWhatsAppShareJob(jobId, payload) {
+  const id = String(jobId || '').replace(/[^a-zA-Z0-9-]/g, '').slice(0, 40);
+  if (!id) return null;
+  const config = await getR2Config();
+  const client = getR2Client(config);
+  if (!config || !client) return null;
+  const key = `whatsapp/share-jobs/${id}.json`;
+  try {
+    await client.send(
+      new PutObjectCommand({
+        Bucket: config.bucket,
+        Key: key,
+        Body: Buffer.from(JSON.stringify(payload), 'utf8'),
+        ContentType: 'application/json',
+      })
+    );
+    return { key, ref: toMediaRef(key) };
+  } catch (err) {
+    console.warn('[r2-helper] share job put failed', err?.message || err);
+    return null;
+  }
+}
+
+async function getWhatsAppShareJob(jobId) {
+  const id = String(jobId || '').replace(/[^a-zA-Z0-9-]/g, '').slice(0, 40);
+  if (!id) return null;
+  const got = await getR2ObjectBytes(`whatsapp/share-jobs/${id}.json`);
+  if (!got?.buffer) return null;
+  try {
+    return JSON.parse(got.buffer.toString('utf8'));
+  } catch {
+    return null;
+  }
+}
+
 async function uploadAcceptOriginalToR2(buffer, mime, filename) {
   return uploadWhatsAppMediaToR2(buffer, mime, filename, 'accept');
 }
@@ -425,6 +461,8 @@ module.exports = {
   isR2MediaRef,
   uploadWhatsAppMediaToR2,
   uploadOutboundMediaToR2,
+  putWhatsAppShareJob,
+  getWhatsAppShareJob,
   uploadAcceptOriginalToR2,
   uploadCustomerDocumentToR2,
   deleteR2Object,

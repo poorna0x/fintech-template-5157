@@ -68,6 +68,7 @@ import {
 } from '@/lib/whatsappMultiDestSend';
 import { isNotOnWhatsAppError } from '@/lib/whatsappDeliveryError';
 import { toastIfAborted, toastIfCancelledBeforeSend, toastSendCancelled } from '@/lib/abortSend';
+import { queueDocumentShare } from '@/lib/queueDocumentShare';
 
 type SendChannel = 'email' | 'whatsapp' | 'both';
 
@@ -205,8 +206,101 @@ export default function DocumentEmailSendDialog({
   };
 
   const requestClose = () => {
-    if (sending) sendAbortRef.current?.abort();
     onOpenChange(false);
+  };
+
+  const queueBackgroundSend = async () => {
+    if (!bill || !brand) {
+      toast.error('Document details are missing');
+      return;
+    }
+    if ((channel === 'email' || channel === 'both') && !canSendEmail) {
+      toast.error('Add at least one valid email address');
+      return;
+    }
+    if ((channel === 'whatsapp' || channel === 'both') && !canSendWhatsApp) {
+      toast.error('Enter a valid customer phone number');
+      return;
+    }
+    if ((channel === 'whatsapp' || channel === 'both') && !cloudApiOn) {
+      if (requireAccept) {
+        toast.error('Require Accept needs WhatsApp Cloud API (Settings → WhatsApp)');
+        return;
+      }
+      if (channel === 'whatsapp') {
+        const caption = (
+          message.trim() ||
+          defaultMessageForChannel({
+            channel: 'whatsapp',
+            kind,
+            templateType: meta.templateType,
+            bill,
+            brand,
+            dueDateIso,
+          })
+        ).slice(0, 1024);
+        for (const to of waDestinations) openWhatsAppMeDeepLink(to, caption);
+        toast.success('Opened phone WhatsApp — attach the PDF manually if needed');
+        onSent?.();
+        onOpenChange(false);
+        return;
+      }
+    }
+
+    const sendEmail = channel === 'email' || channel === 'both';
+    const sendWa = (channel === 'whatsapp' || channel === 'both') && cloudApiOn;
+    const shareChannel = sendEmail && sendWa ? 'both' : sendWa ? 'whatsapp' : 'email';
+    const customerName = resolveBillCustomerDisplayName(bill.customer);
+    const customerCode = String(
+      (bill.customer as { customerId?: string; customer_id?: string } | undefined)?.customerId ||
+        (bill.customer as { customer_id?: string } | undefined)?.customer_id ||
+        ''
+    ).trim();
+    setSending(true);
+    try {
+      const queued = await queueDocumentShare({
+        channel: shareChannel,
+        kind,
+        bill,
+        brand,
+        emails: normalizeRecipientList(recipientRows),
+        phones: sendWa ? waDestinations : [],
+        caption: (
+          (whatsappExtraLines ? `${message.trim()}\n${whatsappExtraLines}` : message.trim()) ||
+          defaultMessageForChannel({
+            channel: shareChannel === 'email' ? 'email' : 'whatsapp',
+            kind,
+            templateType: meta.templateType,
+            bill,
+            brand,
+            dueDateIso,
+          })
+        ).slice(0, 1024),
+        emailMessage:
+          shareChannel === 'both' ? getDefaultDocumentMessage(meta.templateType) : message.trim() || undefined,
+        dueDateIso,
+        documentLabel: meta.docLabel,
+        customerName,
+        customerLabel: customerCode ? `${customerName} (${customerCode})` : customerName,
+        requireAccept,
+        preferCold: windowOpen === false,
+      });
+      if (!queued.ok) {
+        toast.error(queued.error);
+        return;
+      }
+      if ((channel === 'whatsapp' || channel === 'both') && !cloudApiOn) {
+        const caption = message.trim().slice(0, 1024);
+        for (const to of waDestinations) openWhatsAppMeDeepLink(to, caption);
+      }
+      toast.success('Sending in the background. You can leave this screen.');
+      onSent?.();
+      onOpenChange(false);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not start the send');
+    } finally {
+      setSending(false);
+    }
   };
 
   useEffect(() => {
@@ -1153,11 +1247,7 @@ export default function DocumentEmailSendDialog({
                   ? 'bg-sky-700 hover:bg-sky-800'
                   : meta.sendBtnClass
             )}
-            onClick={() => {
-              if (channel === 'whatsapp') void handleSendWhatsApp();
-              else if (channel === 'both') void handleSendBoth();
-              else void handleSendEmail();
-            }}
+            onClick={() => void queueBackgroundSend()}
             disabled={sending || !canSend}
           >
             {sending ? (

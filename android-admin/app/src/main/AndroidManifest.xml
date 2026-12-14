@@ -77,6 +77,10 @@
             android:name=".CashCheckReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name=".DocumentShareRetryReceiver"
+            android:exported="false" />
+
         <!-- Handles the Yes/No buttons on the parts-check notification -->
         <receiver
             android:name=".PartsCheckReceiver"

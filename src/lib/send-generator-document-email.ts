@@ -68,6 +68,54 @@ function pdfFilenameForKind(kind: GeneratorDocumentEmailKind, bill: Bill): strin
   }
 }
 
+export function buildGeneratorPdfHtml(
+  kind: GeneratorDocumentEmailKind,
+  bill: Bill,
+  verifyCode: string
+): { html: string; filename: string; verifyCode: string } {
+  const filename = pdfFilenameForKind(kind, bill);
+  return {
+    html: pdfHtmlForKind(kind, bill, { authenticityVerifyCode: verifyCode }),
+    filename,
+    verifyCode,
+  };
+}
+
+export function buildGeneratorEmailPayload(params: {
+  kind: GeneratorDocumentEmailKind;
+  bill: Bill;
+  brand: DocumentBrand;
+  recipientEmails: string[];
+  customMessage?: string;
+  dueDateIso?: string;
+  filename: string;
+}): { to: string; subject: string; html: string; text: string; templateType: AdminEmailTemplateType } | null {
+  const recipients = normalizeRecipientList(params.recipientEmails);
+  const to = formatRecipientsForEmailApi(recipients);
+  if (!to) return null;
+  const templateType = templateTypeForKind(params.kind);
+  const message = (params.customMessage || getDefaultDocumentMessage(templateType)).trim();
+  const documentData: AdminDocumentEmailData = {
+    documentBrand: params.brand,
+    customerName: customerDisplayName(params.bill),
+    documentRef: params.bill.billNumber,
+    amount: formatInrAmount(params.bill.totalAmount),
+    dueDate: params.dueDateIso || dueDateForKind(params.kind, params.bill),
+    message,
+    customSubject: '',
+  };
+  const emailPreview = buildAdminEmail(templateType, createEmptyBookingForm(params.brand), documentData, {
+    attachmentNames: [params.filename],
+  });
+  return {
+    to,
+    subject: emailPreview.subject,
+    html: emailPreview.html,
+    text: emailPreview.text,
+    templateType,
+  };
+}
+
 function pdfHtmlForKind(
   kind: GeneratorDocumentEmailKind,
   bill: Bill,

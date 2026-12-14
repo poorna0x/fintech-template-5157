@@ -201,6 +201,10 @@ const server = http.createServer((req, res) => {
     handler = require('./job-review-notify');
   } else if (req.url.startsWith('/.netlify/functions/send-location-ping')) {
     handler = sendLocationPing;
+  } else if (req.url.startsWith('/.netlify/functions/document-share-background')) {
+    handler = loadFn('document-share-background');
+  } else if (req.url.startsWith('/.netlify/functions/document-share-retry')) {
+    handler = loadFn('document-share-retry');
   } else if (req.url.startsWith('/.netlify/functions/whatsapp-send')) {
     delete require.cache[require.resolve('./admin-auth-guard')];
     delete require.cache[require.resolve('./ilovepdf-compress-helper')];
@@ -415,8 +419,18 @@ const server = http.createServer((req, res) => {
         };
 
         const context = {};
-        
-        // Call the handler function
+        const fnBase = String(req.url || '').split('?')[0].split('/').pop() || '';
+        const isBackground = fnBase.endsWith('-background');
+        if (isBackground && !responseSent) {
+          responseSent = true;
+          res.writeHead(202, {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': req.headers.origin || '*',
+          });
+          res.end(JSON.stringify({ accepted: true }));
+        }
+
+        // Call the handler function. Background work continues after 202.
         const result = await handler.handler(event, context);
         
         if (responseSent) return; // Don't send response if already sent

@@ -36,6 +36,10 @@ public class HroMessagingService extends com.capacitorjs.plugins.pushnotificatio
             ReminderPushReceiver.showReminderNotification(getApplicationContext(), data);
             return;
         }
+        if ("document_share_failed".equals(data.get("type"))) {
+            DocumentShareRetryReceiver.show(getApplicationContext(), data);
+            return;
+        }
         if ("tech_message_reply".equals(data.get("type"))) {
             TechMessageReplyReceiver.showTechReplyNotification(getApplicationContext(), data);
             return;

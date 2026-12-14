@@ -48,9 +48,11 @@ exports.handler = async (event) => {
 
   const purpose = body.purpose;
   const auth =
-    purpose === 'amc_agreement'
-      ? await authorizeStaffAmcEmailRequest(event)
-      : await authorizeAdminRequest(event);
+    event.internalTrust === true
+      ? { ok: true, userId: event.internalUserId || null, via: 'internal' }
+      : purpose === 'amc_agreement'
+        ? await authorizeStaffAmcEmailRequest(event)
+        : await authorizeAdminRequest(event);
   if (!auth.ok) {
     return jsonResponse(403, cors, { error: auth.error || 'Unauthorized' });
   }

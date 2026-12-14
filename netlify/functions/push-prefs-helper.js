@@ -21,6 +21,7 @@ const ADMIN_PUSH_CATEGORIES = [
   'privacy_request',
   'job_application',
   'gst_payment',
+  'document_share',
 ];
 
 const TECH_PUSH_CATEGORIES = [
