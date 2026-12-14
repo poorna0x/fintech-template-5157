@@ -57,9 +57,13 @@ public class HroMessagingService extends com.capacitorjs.plugins.pushnotificatio
         if ("tech_call".equals(data.get("type")) || "wrong_line_call".equals(data.get("type"))) {
             // Save caller number even when admin APK is closed/killed (data-only FCM).
             TechCallAlertStore.remember(getApplicationContext(), data);
-            // Always show our tray once. Do NOT call super when background/killed —
-            // Capacitor can post a second notification for data messages.
-            ForegroundPushNotifier.showIfPresent(getApplicationContext(), remoteMessage);
+            // A notification payload is already on the system tray while the app
+            // is closed. Drawing again here stacked a second alert.
+            boolean systemAlreadyShowing =
+                remoteMessage.getNotification() != null && !MainActivity.isInForeground();
+            if (!systemAlreadyShowing) {
+                ForegroundPushNotifier.showIfPresent(getApplicationContext(), remoteMessage);
+            }
             if (MainActivity.isInForeground()) {
                 super.onMessageReceived(remoteMessage);
             }

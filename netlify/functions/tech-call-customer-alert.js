@@ -260,12 +260,13 @@ async function processOneAlert(db, opts) {
   }
 
   const messaging = await getMessaging(db);
-  // Data-only so admin APK onMessageReceived runs while closed/killed and can
-  // save the caller number + show the tray itself (notification+data would not).
+  // Tray payload so the alert shows while the admin app is closed. Data-only
+  // pushes were held until someone opened the app.
   const bodyText = `${customer.full_name} (${phone})${timeBit}`;
   const tag = `tech_call_${technicianId || 'admin'}_${phone}${missed ? '_missed' : ''}`;
   const res = await sendAdminMulticast(db, messaging, {
     tokens,
+    notification: { title: String(title), body: bodyText },
     data: {
       type: 'tech_call',
       phone: String(phone),
@@ -284,6 +285,7 @@ async function processOneAlert(db, opts) {
     },
     android: {
       priority: 'high',
+      notification: { channelId: 'job_alerts_v2' },
     },
   });
 

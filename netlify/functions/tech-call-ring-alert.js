@@ -128,8 +128,15 @@ exports.handler = async (event) => {
 
   const techName = String(tech?.full_name || 'Technician').slice(0, 80);
   const messaging = await getMessaging(db);
+  const title = missed
+    ? `${techName} missed a customer call`
+    : `${techName} — customer calling now`;
+  const bodyText = `${name} (${phone})`;
+  // Notification payload so the tray shows while the admin app is closed.
+  // Data-only pushes sit on the phone until someone opens the app.
   const res = await sendAdminMulticast(db, messaging, {
     tokens,
+    notification: { title, body: bodyText },
     data: {
       type: 'tech_call',
       phone,
@@ -137,16 +144,17 @@ exports.handler = async (event) => {
       technicianId: String(technicianId),
       missed: missed ? 'true' : 'false',
       ringing: missed ? 'false' : 'true',
-      title: missed
-        ? `${techName} missed a customer call`
-        : `${techName} — customer calling now`,
-      body: `${name} (${phone})`,
+      title,
+      body: bodyText,
       color: missed ? '#DC2626' : '#0369A1',
       tag: `tech_call_${technicianId}_${phone}${missed ? '_missed' : ''}`,
       channelId: 'job_alerts_v2',
       callAt: String(Date.now()),
     },
-    android: { priority: 'high' },
+    android: {
+      priority: 'high',
+      notification: { channelId: 'job_alerts_v2' },
+    },
   });
 
   const stale = [];
