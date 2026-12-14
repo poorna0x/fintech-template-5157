@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Briefcase, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -74,6 +74,27 @@ function formatWhen(iso: string) {
   });
 }
 
+const HIRING_CACHE_KEY = 'hro_job_applications_hiring_v1';
+
+function readCachedHiring(): boolean | null {
+  try {
+    const raw = sessionStorage.getItem(HIRING_CACHE_KEY);
+    if (raw === '1') return true;
+    if (raw === '0') return false;
+  } catch {
+    /* private mode */
+  }
+  return null;
+}
+
+function writeCachedHiring(open: boolean) {
+  try {
+    sessionStorage.setItem(HIRING_CACHE_KEY, open ? '1' : '0');
+  } catch {
+    /* private mode */
+  }
+}
+
 async function authHeaders() {
   const token = await resolveSupabaseAccessTokenForApi();
   if (!token) throw new Error('Not signed in');
@@ -88,15 +109,23 @@ type Props = {
 };
 
 const JobApplicationsPage = ({ onBack }: Props) => {
-  const [openHiring, setOpenHiring] = useState(false);
+  const [openHiring, setOpenHiring] = useState<boolean | null>(() => readCachedHiring());
   const [missing, setMissing] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [savingHiring, setSavingHiring] = useState(false);
   const [rows, setRows] = useState<JobApplication[]>([]);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]['id']>('all');
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const hiringLock = useRef(false);
+  const loadGen = useRef(0);
+  const ignoreHiringUntil = useRef(0);
+
+  const applyHiring = (open: boolean) => {
+    writeCachedHiring(open);
+    setOpenHiring(open);
+  };
 
   const load = useCallback(async () => {
+    const gen = ++loadGen.current;
     setLoading(true);
     try {
       const headers = await authHeaders();
@@ -107,13 +136,17 @@ const JobApplicationsPage = ({ onBack }: Props) => {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Could not load applications');
-      setOpenHiring(data.open === true);
+      if (gen !== loadGen.current || hiringLock.current) return;
+      applyHiring(data.open === true);
       setMissing(data.missing === true);
       setRows(Array.isArray(data.applications) ? data.applications : []);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not load applications');
     } finally {
-      setLoading(false);
+      if (gen === loadGen.current) {
+        ignoreHiringUntil.current = Date.now() + 400;
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -127,9 +160,12 @@ const JobApplicationsPage = ({ onBack }: Props) => {
   );
 
   const setHiring = async (next: boolean) => {
-    setSavingHiring(true);
+    if (hiringLock.current || Date.now() < ignoreHiringUntil.current) return;
+    if (openHiring === null || next === openHiring) return;
+    hiringLock.current = true;
+    loadGen.current += 1;
     const previous = openHiring;
-    setOpenHiring(next);
+    applyHiring(next);
     try {
       const headers = await authHeaders();
       const res = await fetch('/.netlify/functions/job-application', {
@@ -138,14 +174,17 @@ const JobApplicationsPage = ({ onBack }: Props) => {
         body: JSON.stringify({ action: 'hiring', open: next }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'Could not update hiring');
-      setOpenHiring(data.open === true);
+      if (!res.ok || typeof data.open !== 'boolean') {
+        throw new Error(data.error || 'Could not update hiring');
+      }
+      applyHiring(data.open);
       toast.success(data.open ? 'Careers page is open for applications' : 'Careers page is closed');
     } catch (err) {
-      setOpenHiring(previous);
+      applyHiring(previous);
       toast.error(err instanceof Error ? err.message : 'Could not update hiring');
     } finally {
-      setSavingHiring(false);
+      hiringLock.current = false;
+      ignoreHiringUntil.current = Date.now() + 600;
     }
   };
 
@@ -212,14 +251,16 @@ const JobApplicationsPage = ({ onBack }: Props) => {
                 <p className="text-sm font-semibold text-foreground">Accepting applications</p>
               </div>
               <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                {openHiring
-                  ? 'hydrogenro.com/careers and elevenro.com/careers show the job and the apply form.'
-                  : 'Both careers pages say we are not looking for new hires right now.'}
+                {openHiring === null
+                  ? 'Checking whether the careers pages are open.'
+                  : openHiring
+                    ? 'hydrogenro.com/careers and elevenro.com/careers show the job and the apply form.'
+                    : 'Both careers pages say we are not looking for new hires right now.'}
               </p>
             </div>
             <Switch
-              checked={openHiring}
-              disabled={savingHiring || missing || loading}
+              checked={openHiring === true}
+              disabled={missing || loading || openHiring === null}
               onCheckedChange={(checked) => void setHiring(checked)}
               aria-label="Accepting applications"
             />

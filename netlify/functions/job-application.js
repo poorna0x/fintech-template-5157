@@ -208,7 +208,8 @@ exports.handler = async (event) => {
         }
         return json(500, headers, { error: 'Could not update hiring' });
       }
-      return json(200, headers, { open });
+      const saved = await readHiringOpen(db);
+      return json(200, headers, { open: saved.open === true });
     }
 
     const id = String(body.id || '').trim();
