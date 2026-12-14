@@ -47,8 +47,8 @@ async function handleDocumentShareDelivery(db, statusEvent) {
     return;
   }
 
-  // "sent" only means WhatsApp accepted the file. A number with no WhatsApp
-  // stays here, then comes back "failed". Confirm only after it is delivered.
+  // Success was already pushed when WhatsApp accepted the PDF.
+  // Delivered/read only cleans up. A later failure still alerts.
   if (status !== 'delivered' && status !== 'read') return;
   if (job.deliveryFailed || job.successPushed) {
     if ((status === 'delivered' || status === 'read') && job.successPushed) {

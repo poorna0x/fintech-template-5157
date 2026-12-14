@@ -178,21 +178,6 @@ async function catchUpWhatsAppDelivery(db, job) {
   return 'sent';
 }
 
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-/** Delivery often lands after Meta accepts the PDF. Keep checking for about two minutes. */
-async function waitForWhatsAppSettlement(db, job) {
-  const delays = [0, 2000, 3000, 5000, 8000, 10000, 15000, 15000, 20000, 20000, 20000];
-  for (const delay of delays) {
-    if (delay) await sleep(delay);
-    const settled = await catchUpWhatsAppDelivery(db, job);
-    if (settled) return settled;
-  }
-  return null;
-}
-
 async function runDocumentShare(job) {
   const db = getServiceSupabase();
   const userId = job.sentByUserId || null;
@@ -323,9 +308,8 @@ async function runDocumentShare(job) {
     return { ok: false, error };
   }
 
-  // WhatsApp's API says "accepted" before it knows the number has WhatsApp.
-  // Push success only after delivered/read, and failure when Meta says the
-  // number has no WhatsApp. If that status already arrived, apply it now.
+  // Push as soon as WhatsApp accepts the PDF. A later "failed" receipt
+  // still sends the failure alert. Delivered/read must not push a second time.
   if (wantWa && waMessageIds.length) {
     const { putShareWaIndex } = require('./r2-helper');
     for (const id of waMessageIds) {
@@ -334,10 +318,14 @@ async function runDocumentShare(job) {
     job.pendingWhatsApp = true;
     job.waMessageIds = waMessageIds;
     await putWhatsAppShareJob(job.id, job);
-    const settled = await waitForWhatsAppSettlement(db, job);
+    const settled = await catchUpWhatsAppDelivery(db, job);
     if (settled === 'failed') return { ok: false, error: 'WhatsApp delivery failed' };
     if (settled === 'sent') return { ok: true };
-    return { ok: true, pendingDelivery: true };
+    job.successPushed = true;
+    job.pendingWhatsApp = false;
+    await putWhatsAppShareJob(job.id, job);
+    await notifySuccess(db, job);
+    return { ok: true };
   }
 
   await deleteR2Object(`whatsapp/share-jobs/${job.id}.json`);
