@@ -765,8 +765,9 @@ export function getEquipmentModelLabel(serviceType: string | undefined): string 
 
 /**
  * Resolve brand/model for a job using the job's service_site.
- * Missing job fields fall back as a pair from that site only — never mix
- * primary brand with secondary model (or vice versa).
+ * A visit that already has a brand or a model keeps only what is stored on that job.
+ * The customer pair is used only when the job has neither, and only as a pair from
+ * that site — never job brand + today's customer model.
  */
 export function resolveJobEquipment(
   job: Record<string, unknown>,
@@ -776,42 +777,41 @@ export function resolveJobEquipment(
   const isSoftener = jobServiceType.includes('SOFTENER');
   const site = getJobServiceSite(job);
 
-  let brand = isMeaningfulEquipmentValue(String(job.brand ?? ''))
+  const brand = isMeaningfulEquipmentValue(String(job.brand ?? ''))
     ? String(job.brand).trim()
     : '';
-  let model = isMeaningfulEquipmentValue(String(job.model ?? ''))
+  const model = isMeaningfulEquipmentValue(String(job.model ?? ''))
     ? String(job.model).trim()
     : '';
 
-  if ((!brand || !model) && customer) {
-    let fallbackBrand = '';
-    let fallbackModel = '';
+  if (brand || model || !customer) {
+    return { brand, model };
+  }
 
-    if (site === 'secondary') {
-      const eq = getSiteEquipment(customer, 'secondary');
-      fallbackBrand = eq.brand;
-      fallbackModel = eq.model;
+  let fallbackBrand = '';
+  let fallbackModel = '';
+
+  if (site === 'secondary') {
+    const eq = getSiteEquipment(customer, 'secondary');
+    fallbackBrand = eq.brand;
+    fallbackModel = eq.model;
+  } else {
+    const wanted: 'RO' | 'SOFTENER' = isSoftener ? 'SOFTENER' : 'RO';
+    const serviceTypes = parseDbServiceType(String(customer.service_type ?? customer.serviceType ?? 'RO'));
+    // Softener jobs must not fall back to primary RO slot when customer has no softener.
+    if (wanted === 'SOFTENER' && !serviceTypes.some((t) => String(t).toUpperCase().includes('SOFTENER'))) {
+      fallbackBrand = '';
+      fallbackModel = '';
     } else {
-      const wanted: 'RO' | 'SOFTENER' = isSoftener ? 'SOFTENER' : 'RO';
-      const serviceTypes = parseDbServiceType(String(customer.service_type ?? customer.serviceType ?? 'RO'));
-      // Softener jobs must not fall back to primary RO slot when customer has no softener.
-      if (wanted === 'SOFTENER' && !serviceTypes.some((t) => String(t).toUpperCase().includes('SOFTENER'))) {
-        fallbackBrand = '';
-        fallbackModel = '';
-      } else {
-        const slot = readCustomerEquipmentSlot(customer, wanted);
-        fallbackBrand = slot.brand;
-        fallbackModel = slot.model;
-      }
+      const slot = readCustomerEquipmentSlot(customer, wanted);
+      fallbackBrand = slot.brand;
+      fallbackModel = slot.model;
     }
-
-    if (!brand && isMeaningfulEquipmentValue(fallbackBrand)) brand = fallbackBrand.trim();
-    if (!model && isMeaningfulEquipmentValue(fallbackModel)) model = fallbackModel.trim();
   }
 
   return {
-    brand: isMeaningfulEquipmentValue(brand) ? brand : '',
-    model: isMeaningfulEquipmentValue(model) ? model : '',
+    brand: isMeaningfulEquipmentValue(fallbackBrand) ? fallbackBrand.trim() : '',
+    model: isMeaningfulEquipmentValue(fallbackModel) ? fallbackModel.trim() : '',
   };
 }
 
