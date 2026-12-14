@@ -256,6 +256,38 @@ function triggerBlobDownload(blob: Blob, filename: string) {
   window.setTimeout(() => URL.revokeObjectURL(href), 2_000);
 }
 
+/**
+ * Desktop PDF tabs. `window.open(blob, '_blank', 'noopener')` severs the blob
+ * from the new tab, so Chrome's PDF viewer stays on its spinner and the
+ * inbox "Opening…" toast never gets a chance to paint away.
+ */
+async function openAttachmentInNewTab(url: string, asPdf: boolean): Promise<boolean> {
+  let href = url;
+  let revoke: string | null = null;
+  if (asPdf && (url.startsWith('blob:') || url.startsWith('data:'))) {
+    try {
+      const res = await fetch(url);
+      const bytes = await res.arrayBuffer();
+      href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+      revoke = href;
+    } catch {
+      href = url;
+    }
+  }
+  await new Promise((resolve) => window.setTimeout(resolve, 0));
+  const anchor = document.createElement('a');
+  anchor.href = href;
+  anchor.target = '_blank';
+  if (!href.startsWith('blob:') && !href.startsWith('data:')) {
+    anchor.rel = 'noopener noreferrer';
+  }
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  if (revoke) window.setTimeout(() => URL.revokeObjectURL(revoke), 60_000);
+  return true;
+}
+
 type Props = {
   hideHeader?: boolean;
   onBack?: () => void;
@@ -1377,6 +1409,7 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
       }
       if (isVideoMessage(row)) return;
 
+      const pdf = isWhatsAppPdfAttachment(row.filename, row.media_mime, row.msg_type);
       const ready =
         mediaUrlCacheRef.current[row.id] ||
         (!isR2MediaRef(row.media_url) &&
@@ -1385,7 +1418,7 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
           ? row.media_url
           : null);
       if (ready) {
-        window.open(ready, '_blank', 'noopener,noreferrer');
+        await openAttachmentInNewTab(ready, pdf);
         return;
       }
 
@@ -1403,8 +1436,7 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
           return;
         }
         endMediaActionToast(toastId);
-        const opened = window.open(href, '_blank', 'noopener,noreferrer');
-        if (!opened) toast.message('Popup blocked — use Download instead');
+        await openAttachmentInNewTab(href, pdf);
       } catch (err) {
         endMediaActionToast(toastId);
         toast.error(err instanceof Error ? err.message : 'Could not open attachment');
