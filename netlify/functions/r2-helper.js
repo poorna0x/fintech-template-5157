@@ -241,6 +241,44 @@ async function putWhatsAppShareJob(jobId, payload) {
   }
 }
 
+function shareWaIndexKey(waMessageId) {
+  const id = String(waMessageId || '').trim();
+  if (!id) return '';
+  const hash = crypto.createHash('sha256').update(id).digest('hex').slice(0, 40);
+  return `whatsapp/share-jobs/wa/${hash}.txt`;
+}
+
+/** Map a WhatsApp message id back to the background share job. */
+async function putShareWaIndex(waMessageId, jobId) {
+  const key = shareWaIndexKey(waMessageId);
+  const id = String(jobId || '').replace(/[^a-zA-Z0-9-]/g, '').slice(0, 40);
+  if (!key || !id) return null;
+  const config = await getR2Config();
+  const client = getR2Client(config);
+  if (!config || !client) return null;
+  try {
+    await client.send(
+      new PutObjectCommand({
+        Bucket: config.bucket,
+        Key: key,
+        Body: Buffer.from(id, 'utf8'),
+        ContentType: 'text/plain',
+      })
+    );
+    return key;
+  } catch (err) {
+    console.warn('[r2-helper] share wa index put failed', err?.message || err);
+    return null;
+  }
+}
+
+async function getShareJobIdByWaMessage(waMessageId) {
+  const key = shareWaIndexKey(waMessageId);
+  if (!key) return '';
+  const got = await getR2ObjectBytes(key);
+  return got?.buffer ? got.buffer.toString('utf8').trim() : '';
+}
+
 async function getWhatsAppShareJob(jobId) {
   const id = String(jobId || '').replace(/[^a-zA-Z0-9-]/g, '').slice(0, 40);
   if (!id) return null;
@@ -463,6 +501,9 @@ module.exports = {
   uploadOutboundMediaToR2,
   putWhatsAppShareJob,
   getWhatsAppShareJob,
+  putShareWaIndex,
+  getShareJobIdByWaMessage,
+  shareWaIndexKey,
   uploadAcceptOriginalToR2,
   uploadCustomerDocumentToR2,
   deleteR2Object,

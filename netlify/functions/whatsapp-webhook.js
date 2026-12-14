@@ -228,9 +228,22 @@ async function persistStatuses(db, value, summaries) {
   for (const st of statuses) {
     const status = String(st.status || '').toLowerCase();
     const errors = st.errors || [];
-    const errMsg = errors[0]?.title || errors[0]?.message || null;
+    const errMsg = errors[0]?.title || errors[0]?.message || errors[0]?.error_data?.details || null;
+    const errCode = errors[0]?.code || null;
     if (st.id) {
       await updateWhatsAppMessageStatus(db, st.id, status, errMsg);
+      try {
+        const { handleDocumentShareDelivery } = require('./document-share-delivery');
+        await handleDocumentShareDelivery(db, {
+          waMessageId: st.id,
+          status,
+          errorMessage: errMsg,
+          errorCode: errCode,
+          recipient: st.recipient_id,
+        });
+      } catch (err) {
+        console.warn('[whatsapp-webhook] document share delivery', err?.message || err);
+      }
     }
     summaries.push({
       status,

@@ -74,10 +74,13 @@ async function callWhatsApp(body, userId) {
   });
   const data = parseHandlerBody(result);
   const ok = result.statusCode >= 200 && result.statusCode < 300 && data.success !== false && !data.error;
+  const waMessageId =
+    data.meta?.messages?.[0]?.id || data.messages?.[0]?.id || '';
   return {
     ok,
     error: data.error || (!ok ? `WhatsApp HTTP ${result.statusCode}` : ''),
     needsWindow: WINDOW_ERROR_RE.test(String(data.error || '')),
+    waMessageId: String(waMessageId || ''),
   };
 }
 
@@ -109,6 +112,7 @@ function directTemplate(brand) {
 async function sendWhatsAppPdf(job, pdfBase64, userId) {
   const phones = Array.isArray(job.phones) ? job.phones : [];
   const errors = [];
+  const waMessageIds = [];
   let sent = 0;
   for (const to of phones) {
     const base = {
@@ -154,13 +158,15 @@ async function sendWhatsAppPdf(job, pdfBase64, userId) {
         );
       }
     }
-    if (result.ok) sent += 1;
-    else errors.push(`${to}: ${result.error || 'failed'}`);
+    if (result.ok) {
+      sent += 1;
+      if (result.waMessageId) waMessageIds.push(result.waMessageId);
+    } else errors.push(`${to}: ${result.error || 'failed'}`);
   }
-  if (!phones.length) return { ok: false, error: 'No WhatsApp number' };
-  if (sent === 0) return { ok: false, error: errors.join(' · ') || 'WhatsApp failed' };
-  if (errors.length) return { ok: false, error: `Sent ${sent}, failed ${errors.join(' · ')}` };
-  return { ok: true, error: '' };
+  if (!phones.length) return { ok: false, error: 'No WhatsApp number', waMessageIds };
+  if (sent === 0) return { ok: false, error: errors.join(' · ') || 'WhatsApp failed', waMessageIds };
+  if (errors.length) return { ok: false, error: `Sent ${sent}, failed ${errors.join(' · ')}`, waMessageIds };
+  return { ok: true, error: '', waMessageIds };
 }
 
 function sentLine(job) {
@@ -263,6 +269,7 @@ async function runDocumentShare(job) {
 
   let pdfBase64 = '';
   let previewBase64 = '';
+  let waMessageIds = [];
   try {
     const pdfBuf = await renderPdf(job.pdfHtml, job.filename);
     pdfBase64 = pdfBuf.toString('base64');
@@ -370,6 +377,7 @@ async function runDocumentShare(job) {
     } else {
       const sent = await sendWhatsAppPdf(job, pdfBase64, userId);
       if (!sent.ok) failures.push(`WhatsApp: ${sent.error}`);
+      else waMessageIds = sent.waMessageIds || [];
     }
   }
 
@@ -379,6 +387,20 @@ async function runDocumentShare(job) {
     await putWhatsAppShareJob(job.id, job);
     await notifyFailure(db, job, error);
     return { ok: false, error };
+  }
+
+  // WhatsApp's API says "accepted" before it knows the number has WhatsApp.
+  // Hold the success push until the delivery webhook says sent, or fail it
+  // when Meta reports the number is not on WhatsApp.
+  if (wantWa && waMessageIds.length) {
+    const { putShareWaIndex } = require('./r2-helper');
+    for (const id of waMessageIds) {
+      await putShareWaIndex(id, job.id);
+    }
+    job.pendingWhatsApp = true;
+    job.waMessageIds = waMessageIds;
+    await putWhatsAppShareJob(job.id, job);
+    return { ok: true, pendingDelivery: true };
   }
 
   await deleteR2Object(`whatsapp/share-jobs/${job.id}.json`);
@@ -396,4 +418,6 @@ module.exports = {
   runDocumentShare,
   loadShareJob,
   putWhatsAppShareJob,
+  notifyFailure,
+  notifySuccess,
 };
