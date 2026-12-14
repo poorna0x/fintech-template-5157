@@ -771,7 +771,7 @@ const AdminDashboard = () => {
   // Notification tap → Completed / Ongoing + highlight that job (no network wait).
   useEffect(() => {
     let cancelled = false;
-    void import('@/lib/adminPushDeepLink').then(({ setAdminPushDeepLinkHandler }) => {
+    void import('@/lib/adminPushDeepLink').then(({ setAdminPushDeepLinkHandler, isPushOnlyTechnicianCall }) => {
       if (cancelled) return;
       setAdminPushDeepLinkHandler((payload) => {
         if (payload.kind === 'settings' && payload.panel === 'whatsapp-inbox') {
@@ -849,12 +849,10 @@ const AdminDashboard = () => {
         // runs the customer search; banner keeps tech + reason after tap.
         if (payload.kind === 'tech_call') {
           if (!payload.phone) return;
-          // A technician's received or missed call must not fill the search
-          // box when the admin app opens. Admin's own calls still do.
-          const fromTechnician = Boolean(payload.technicianId);
-          const techPhoneCall =
-            payload.event === 'tech_call' || payload.event === 'missed_call';
-          if (fromTechnician && techPhoneCall) return;
+          // Technician received/missed calls are a push only. Opening admin
+          // must not search that number or show the missed-call banner.
+          // Admin's own phone still searches.
+          if (isPushOnlyTechnicianCall(payload)) return;
           const kind =
             payload.event === 'wrong_line_call' ||
             payload.event === 'tech_search' ||
@@ -867,6 +865,7 @@ const AdminDashboard = () => {
             fromNumber: payload.fromNumber,
             companyPhone: payload.companyPhone,
             customerId: payload.customerId,
+            device: payload.device === 'admin' ? 'admin' : undefined,
           });
           if (auto) {
             setIncomingAutoSearch(auto);
@@ -5203,6 +5202,32 @@ const AdminDashboard = () => {
   useEffect(() => {
     const record = readIncomingAutoSearch();
     if (!record?.phone) return;
+    // A technician missed/received call used to be saved as an auto-search.
+    // Opening admin must not look that number up again. The push is enough.
+    if (
+      (record.kind === 'missed_call' || record.kind === 'tech_call') &&
+      record.device !== 'admin'
+    ) {
+      clearIncomingAutoSearch();
+      setIncomingAutoSearch(null);
+      const searchParam =
+        new URLSearchParams(window.location.search).get('search')?.trim() ?? '';
+      if (
+        searchParam &&
+        normalizePhoneForSearch(searchParam) === normalizePhoneForSearch(record.phone)
+      ) {
+        setSearchQuery('');
+        setSearchTerm('');
+        setSearchResults(null);
+        navigate(
+          adminDashboardLocation(
+            buildAdminDashboardSearch({ clearSearch: true }, window.location.search)
+          ),
+          { replace: true }
+        );
+      }
+      return;
+    }
     if (Date.now() - record.at >= INCOMING_CALL_SEARCH_WINDOW_MS) {
       clearIncomingAutoSearch();
       setIncomingAutoSearch(null);

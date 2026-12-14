@@ -40,6 +40,8 @@ export type IncomingAutoSearchRecord = {
   fromNumber?: string;
   companyPhone?: string;
   customerId?: string;
+  /** admin = this office phone. technician calls must not refill search on open. */
+  device?: 'admin' | 'technician';
 };
 
 export type IncomingAutoSearchMeta = Omit<IncomingAutoSearchRecord, 'phone' | 'at'>;
@@ -58,6 +60,7 @@ export function readIncomingAutoSearch(): IncomingAutoSearchRecord | null {
       fromNumber: parsed.fromNumber,
       companyPhone: parsed.companyPhone,
       customerId: parsed.customerId,
+      device: parsed.device === 'admin' || parsed.device === 'technician' ? parsed.device : undefined,
     };
   } catch {
     return null;
@@ -82,6 +85,7 @@ export function markIncomingAutoSearch(
     ...(meta?.fromNumber ? { fromNumber: meta.fromNumber } : {}),
     ...(meta?.companyPhone ? { companyPhone: meta.companyPhone } : {}),
     ...(meta?.customerId ? { customerId: meta.customerId } : {}),
+    ...(meta?.device === 'admin' || meta?.device === 'technician' ? { device: meta.device } : {}),
   };
   try {
     sessionStorage.setItem(AUTO_SEARCH_KEY, JSON.stringify(record));

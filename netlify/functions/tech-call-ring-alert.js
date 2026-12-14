@@ -139,6 +139,7 @@ exports.handler = async (event) => {
     notification: { title, body: bodyText },
     data: {
       type: 'tech_call',
+      device: 'technician',
       phone,
       techName,
       technicianId: String(technicianId),

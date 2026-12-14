@@ -24,6 +24,8 @@ export type AdminPushDeepLinkPayload = {
   fromNumber?: string;
   companyPhone?: string;
   technicianId?: string;
+  /** tech_call: admin's own phone still searches; a technician's phone is push-only. */
+  device?: 'admin' | 'technician';
   /** settings deep-link */
   panel?: SettingsPanelSlug;
   reminderId?: string;
@@ -161,6 +163,20 @@ export function parseAdminPushDeepLinkData(
         String(raw.missed || '') === '1';
       let event: string = type;
       if (type === 'tech_call' && missed) event = 'missed_call';
+      const tag = String(raw.tag || '');
+      const technicianId =
+        String(raw.technicianId || '').trim() ||
+        tag.match(/tech_call_([0-9a-f]{8}-[0-9a-f-]{27,})/i)?.[1] ||
+        undefined;
+      const deviceRaw = String(raw.device || '').trim();
+      const device: 'admin' | 'technician' | undefined =
+        deviceRaw === 'admin' || deviceRaw === 'technician'
+          ? deviceRaw
+          : /tech_call_admin_/.test(tag)
+            ? 'admin'
+            : technicianId
+              ? 'technician'
+              : undefined;
       return {
         kind: 'tech_call',
         jobId: '',
@@ -170,7 +186,8 @@ export function parseAdminPushDeepLinkData(
         techName: String(raw.techName || '').trim() || undefined,
         fromNumber: String(raw.fromNumber || '').trim() || undefined,
         companyPhone: String(raw.companyPhone || '').trim() || undefined,
-        technicianId: String(raw.technicianId || '').trim() || undefined,
+        technicianId,
+        device,
       };
     }
   }
@@ -185,6 +202,17 @@ export function parseAdminPushDeepLinkData(
   return { jobId, event: event || 'completed', completedDate };
 }
 
+/** Technician received/missed calls are a push only. Admin's own phone still searches. */
+export function isPushOnlyTechnicianCall(payload: {
+  kind?: string;
+  event?: string;
+  device?: string;
+}): boolean {
+  if (payload.kind && payload.kind !== 'tech_call') return false;
+  if (payload.event !== 'tech_call' && payload.event !== 'missed_call') return false;
+  return payload.device !== 'admin';
+}
+
 export function deliverAdminPushDeepLink(
   raw: Record<string, unknown> | null | undefined
 ): boolean {
@@ -192,6 +220,7 @@ export function deliverAdminPushDeepLink(
   if (!parsed) return false;
   // Keep tech-call alerts on this device for Recent Accounts → Customer call alerts.
   rememberAdminTechCallFromPush(raw as Record<string, unknown>);
+  if (isPushOnlyTechnicianCall(parsed)) return true;
   // Hold until fingerprint unlock so navigation happens after the lock screen.
   if (!handler || isAdminAppLocked()) {
     pending = parsed;

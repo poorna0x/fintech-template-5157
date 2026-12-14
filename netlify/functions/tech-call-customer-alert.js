@@ -269,6 +269,7 @@ async function processOneAlert(db, opts) {
     notification: { title: String(title), body: bodyText },
     data: {
       type: 'tech_call',
+      device: isAdminDevice ? 'admin' : 'technician',
       phone: String(phone),
       customerId: String(customer.id),
       techName: String(techName),
