@@ -1,4 +1,4 @@
-import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
+import { startTransition, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import { toast } from 'sonner';
 import type { AdminDashboardSnapshot, AdminStatusFilter } from '@/lib/adminDashboardCache';
 import {
@@ -205,8 +205,12 @@ export async function loadAdminDashboardData(
 
     if (jobCountsResult.data && !jobCountsResult.error) {
       rememberAdminHomeChrome({ jobCounts: jobCountsResult.data });
-      ctx.setJobCounts(jobCountsResult.data);
-      ctx.setJobCountsKnown?.(true);
+      const applyCounts = () => {
+        ctx.setJobCounts(jobCountsResult.data);
+        ctx.setJobCountsKnown?.(true);
+      };
+      if (silent) startTransition(applyCounts);
+      else applyCounts();
     }
 
     if (techniciansResult.data) {
@@ -228,11 +232,15 @@ export async function loadAdminDashboardData(
         if (keep.length) ctx.setJobs(keep);
       } else {
         const list = ongoingResult.data || [];
-        ctx.setJobs(list);
+        const applyList = () => {
+          ctx.setJobs(list);
+          ctx.setTotalCount(list.length);
+          ctx.setTotalPages(1);
+        };
         ctx.ongoingJobsSnapshotRef.current = list;
         setModuleOngoingJobsSnapshot(list);
-        ctx.setTotalCount(list.length);
-        ctx.setTotalPages(1);
+        if (silent) startTransition(applyList);
+        else applyList();
       }
     } else if (!skipOngoingFetch && ctx.statusFilter !== 'ONGOING') {
       await ctx.loadFilteredJobs(ctx.statusFilter, ctx.currentPage, { silent: true });

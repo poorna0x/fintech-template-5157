@@ -188,7 +188,7 @@ export const AdminCustomerJobsList = memo(function AdminCustomerJobsList() {
     );
 
   return (
-    <Card key={customer.id} className={`bg-white border ${borderClass} ${hoverBorderClass} hover:shadow-md transition-all duration-200 overflow-hidden mb-6 rounded-lg group`}>
+    <Card key={customer.id} className={`bg-white border ${borderClass} ${hoverBorderClass} hover:shadow-md transition-shadow duration-200 [content-visibility:auto] [contain-intrinsic-size:auto_320px] overflow-hidden mb-6 rounded-lg group`}>
     <CustomerCardHeader
       customer={customer}
       customerAMCStatus={customerAMCStatus}
