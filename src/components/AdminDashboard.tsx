@@ -3240,13 +3240,13 @@ const AdminDashboard = () => {
         address: {
           street: addFormData.address,
           area: '',
-          city: 'Bangalore',
-          state: 'Karnataka',
+          city: '',
+          state: '',
           pincode: ''
         },
         location: {
-          latitude: 12.9716, // Default Bangalore coordinates
-          longitude: 77.5946,
+          latitude: 0,
+          longitude: 0,
           formattedAddress: addFormData.address
         },
         visible_address: extractedLocation ? extractedLocation.substring(0, VISIBLE_ADDRESS_MAX_LEN) : '', // Auto-extracted location

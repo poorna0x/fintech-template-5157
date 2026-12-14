@@ -171,9 +171,7 @@ export function getCompanyStateCode(company: { state?: string; gstNumber?: strin
 export function resolvePlaceOfSupply(options: {
   customerState?: string;
   customerGstin?: string;
-  defaultStateCode?: string;
 }): { name: string; code: string } {
-  const fallbackCode = options.defaultStateCode ?? DEFAULT_COMPANY_STATE_CODE;
   const fromGstin = options.customerGstin ? getStateCodeFromGstin(options.customerGstin) : null;
   if (fromGstin) {
     return { code: fromGstin, name: getStateNameByCode(fromGstin) || '' };
@@ -188,10 +186,7 @@ export function resolvePlaceOfSupply(options: {
     }
     return { code: '', name: options.customerState.trim() };
   }
-  return {
-    code: fallbackCode,
-    name: getStateNameByCode(fallbackCode) || 'Karnataka',
-  };
+  return { code: '', name: '' };
 }
 
 /** CGST+SGST when supplier and place of supply share the same GST state code. */

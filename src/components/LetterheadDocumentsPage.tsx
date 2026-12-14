@@ -1009,7 +1009,7 @@ export default function LetterheadDocumentsPage({
                   id="lh-site"
                   value={data.siteLocation || ''}
                   onChange={(e) => updateData('siteLocation', e.target.value)}
-                  placeholder="e.g. Plant 2, Bommanahalli, Bengaluru"
+                  placeholder="e.g. Plant 2, area, city"
                 />
               </div>
               <div className="sm:col-span-2">

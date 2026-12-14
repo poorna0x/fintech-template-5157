@@ -1858,7 +1858,7 @@ const EditCustomerDialog: React.FC<EditCustomerDialogProps> = ({
                 ? handleAddressFieldChange('street', e.target.value)
                 : handleAlternateAddressFieldChange('street', e.target.value)
             }
-            placeholder="Enter complete address (e.g., 123 MG Road, Koramangala, Bangalore, Karnataka, 560034)"
+            placeholder="Enter complete address (street, area, city, state, pincode)"
             rows={3}
             className="resize-none"
           />

@@ -165,8 +165,8 @@ export async function saveOldJobCustomer(input: {
   const address = {
     street: '',
     area: '',
-    city: 'Bangalore',
-    state: 'Karnataka',
+    city: '',
+    state: '',
     pincode: '',
   };
 

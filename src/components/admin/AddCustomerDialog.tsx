@@ -1774,8 +1774,8 @@ const AddCustomerDialog: React.FC<AddCustomerDialogProps> = ({
         address: {
           street: formData.address,
           area: '',
-          city: 'Bangalore',
-          state: 'Karnataka',
+          city: '',
+          state: '',
           pincode: ''
         },
         location: {
@@ -2560,7 +2560,7 @@ const AddCustomerDialog: React.FC<AddCustomerDialogProps> = ({
                   value={addFormData.address}
                   onChange={(e) => handleAddFormChange('address', e.target.value)}
                   autoCapitalize="sentences"
-                  placeholder="Enter complete address (e.g., 123 MG Road, Koramangala, Bangalore, Karnataka, 560034)"
+                  placeholder="Enter complete address (street, area, city, state, pincode)"
                   rows={2}
                   className={`resize-none ${formErrors.address ? 'border-red-500' : ''}`}
                 />

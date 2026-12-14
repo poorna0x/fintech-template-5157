@@ -275,7 +275,6 @@ export default function TaxInvoiceGenerator({
   const initialPos = resolvePlaceOfSupply({
     customerState: customerAddress.state,
     customerGstin: customerGst,
-    defaultStateCode: getCompanyStateCode(defaultCompanyInfo),
   });
   const [placeOfSupply, setPlaceOfSupply] = useState(initialPos.name);
   const [placeOfSupplyCode, setPlaceOfSupplyCode] = useState(initialPos.code);
@@ -1335,7 +1334,11 @@ export default function TaxInvoiceGenerator({
                 </Select>
                 <p className="text-xs text-gray-500 mt-1">
                   Supplier: {company.state} ({companyStateCode}).{' '}
-                  {isIntraState ? 'Intra-state — CGST + SGST' : 'Inter-state — IGST'}
+                  {placeOfSupplyCode
+                    ? isIntraState
+                      ? 'Intra-state — CGST + SGST'
+                      : 'Inter-state — IGST'
+                    : 'Select the place of supply.'}
                   {editableCustomer.gst
                     ? ' · State selected from customer GSTIN.'
                     : ''}

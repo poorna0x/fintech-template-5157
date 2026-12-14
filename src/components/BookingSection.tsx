@@ -336,7 +336,6 @@ const BookingSection = () => {
       // Parse address into components (simple parsing)
       const addressParts = formData.address.split(',');
       const pincodeMatch = formData.address.match(/\b\d{6}\b/);
-      const pincode = pincodeMatch ? pincodeMatch[0] : '560001';
       
       // Create customer record
       const customerData = {
@@ -346,9 +345,9 @@ const BookingSection = () => {
         address: {
           street: formData.address,
           area: addressParts[1]?.trim() || '',
-          city: addressParts[2]?.trim() || 'Bangalore',
-          state: 'Karnataka',
-          pincode: pincode,
+          city: addressParts[2]?.trim() || '',
+          state: '',
+          pincode: pincodeMatch ? pincodeMatch[0] : '',
         },
         location: {
           latitude: formData.coordinates.lat,
@@ -804,7 +803,7 @@ const BookingSection = () => {
                       id="address"
                       value={formData.address}
                       onChange={(e) => handleInputChange('address', e.target.value)}
-                        placeholder="Type exact address... (e.g., '123 MG Road, Koramangala, Bangalore 560034')"
+                        placeholder="Type the full address (street, area, city, pincode)"
                       className="force-visible-border focus:border-primary focus:ring-2 focus:ring-primary p-3 shadow-sm mx-1"
                       required
                       rows={3}

@@ -1259,7 +1259,7 @@ export const db = {
         phone: WALK_IN_PHONE,
         alternate_phone: '',
         email: '',
-        address: { street: '', area: 'Office', city: 'Bangalore', state: 'Karnataka', pincode: '' },
+        address: { street: '', area: 'Office', city: '', state: '', pincode: '' },
         location: {
           latitude: 0,
           longitude: 0,
@@ -1316,8 +1316,8 @@ export const db = {
         address: {
           street: '',
           area: 'Office',
-          city: 'Bangalore',
-          state: 'Karnataka',
+          city: '',
+          state: '',
           pincode: '',
         },
         location: {

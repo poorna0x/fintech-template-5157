@@ -1467,10 +1467,10 @@ const Booking: React.FC = () => {
       });
       const bookingServiceAddress = {
         street: fullStreet,
-        area: 'Bangalore',
-        city: 'Bangalore',
-        state: 'Karnataka',
-        pincode: '560001',
+        area: '',
+        city: '',
+        state: '',
+        pincode: '',
         ...(formData.landmark.trim() ? { landmark: formData.landmark.trim() } : {}),
         ...(shortLocation ? { visible_address: shortLocation } : {}),
       };
