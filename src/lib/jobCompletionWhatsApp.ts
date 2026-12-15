@@ -666,16 +666,7 @@ export async function maybeAutoSendJobCompletionWhatsApp(opts: {
       } catch (err) {
         console.warn('[job-completion-wa] mark sent failed', err);
       }
-      if (notify && toastId != null) {
-        toast.success(
-          result.usedTemplate
-            ? result.usedRichColdTemplate
-              ? `${brandLabel} completion sent (full cold template)`
-              : `${brandLabel} completion template sent`
-            : `${brandLabel} completion WhatsApp sent`,
-          { id: toastId }
-        );
-      }
+      if (toastId != null) toast.dismiss(toastId);
       return 'sent';
     }
 
