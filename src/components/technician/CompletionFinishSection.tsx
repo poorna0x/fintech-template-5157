@@ -1,6 +1,5 @@
 import React from 'react';
 import { Bell, Camera, Pencil } from 'lucide-react';
-import { WhatsAppIcon } from '@/components/WhatsAppIcon';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import ImageUpload from '@/components/ImageUpload';
@@ -26,10 +25,6 @@ const CompletionFinishSection: React.FC<CompletionFinishSectionProps> = ({
   onUploadStateChange,
   onSetReminder,
   onUpdateCustomerInfo,
-  dontSendMessage,
-  onDontSendMessageChange,
-  askForReview,
-  onAskForReviewChange,
 }) => {
   const hasCustomer = Boolean(
     job?.customer || (job as { customer_id?: string })?.customer_id
@@ -70,27 +65,6 @@ const CompletionFinishSection: React.FC<CompletionFinishSectionProps> = ({
                 <span className="block text-xs text-gray-500 truncate">Follow-up for this customer</span>
               </span>
             </button>
-            <label className="sm:col-span-2 flex items-center gap-3 rounded-lg border border-gray-200 bg-gray-50/80 px-3 py-3 cursor-pointer hover:bg-gray-50 transition-colors">
-              <input
-                type="checkbox"
-                checked={dontSendMessage}
-                onChange={(e) => onDontSendMessageChange(e.target.checked)}
-                className="h-4 w-4 shrink-0 rounded border-gray-300 text-gray-900 focus:ring-gray-500"
-              />
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white border border-gray-200">
-                <WhatsAppIcon className="h-4 w-4 text-gray-900" />
-              </span>
-              <span className="text-sm text-gray-700">Don&apos;t send completion message to customer</span>
-            </label>
-            <label className="sm:col-span-2 flex items-center gap-3 rounded-lg border border-gray-200 bg-gray-50/80 px-3 py-3 cursor-pointer hover:bg-gray-50 transition-colors">
-              <input
-                type="checkbox"
-                checked={askForReview}
-                onChange={(e) => onAskForReviewChange(e.target.checked)}
-                className="h-4 w-4 shrink-0 rounded border-gray-300 text-gray-900 focus:ring-gray-500"
-              />
-              <span className="text-sm text-gray-700">Ask customer to review us (linked to you)</span>
-            </label>
           </div>
         </div>
       )}

@@ -5299,57 +5299,8 @@ const TechnicianDashboard = () => {
         );
       }
 
-      // Brand completion WhatsApp (Settings → auto-send). Creates review invite when asked.
-      void (async () => {
-        try {
-          const { queueJobCompletionWhatsAppAutoSend } = await import(
-            '@/lib/jobCompletionWhatsApp'
-          );
-          let jobForWa: Record<string, unknown> = {
-            ...(selectedJobForComplete as Record<string, unknown>),
-            id: jobId,
-            status: 'COMPLETED',
-            actual_cost: Number.isFinite(parseMoneyAmount(billAmount))
-              ? parseMoneyAmount(billAmount)
-              : 0,
-            payment_amount: Number.isFinite(parseMoneyAmount(billAmount))
-              ? parseMoneyAmount(billAmount)
-              : 0,
-            service_brand:
-              serviceBrand ||
-              (selectedJobForComplete as any).service_brand ||
-              (selectedJobForComplete as any).serviceBrand,
-          };
-          if (dontSendMessageToCustomer || !askForReview) {
-            const prev = Array.isArray((jobForWa as any).requirements)
-              ? ([...(jobForWa as any).requirements] as unknown[])
-              : [];
-            const extra: unknown[] = [];
-            if (dontSendMessageToCustomer) extra.push({ dont_send_message: true });
-            if (!askForReview) extra.push({ skip_review: true });
-            jobForWa = { ...jobForWa, requirements: [...prev, ...extra] };
-          }
-          try {
-            const { data: fresh } = await db.jobs.getById(jobId);
-            if (fresh) {
-              jobForWa = {
-                ...(fresh as Record<string, unknown>),
-                customer: (fresh as any).customer || selectedJobForComplete.customer,
-                service_brand:
-                  serviceBrand ||
-                  (fresh as any).service_brand ||
-                  (selectedJobForComplete as any).service_brand ||
-                  (selectedJobForComplete as any).serviceBrand,
-              };
-            }
-          } catch {
-            /* use local snap */
-          }
-          queueJobCompletionWhatsAppAutoSend(jobForWa);
-        } catch {
-          /* never block completion */
-        }
-      })();
+      // Completion WhatsApp is sent on the server from notify-admins (completed).
+      // Nothing on this screen tells the technician a customer message went out.
 
       // If customer still has no photos at finish, nudge again (even if they ignored at start).
       const endCustomerId =

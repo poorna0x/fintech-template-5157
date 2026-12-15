@@ -250,6 +250,17 @@ exports.handler = async (event) => {
     }
   }
 
+  // Customer completion WhatsApp. Settings toggle is read on the server.
+  // The technician response stays the admin-push result only.
+  if (evt === 'completed') {
+    try {
+      const { sendJobCompletionCustomerWhatsApp } = require('./job-completion-customer-whatsapp');
+      await sendJobCompletionCustomerWhatsApp(db, jobId);
+    } catch (err) {
+      console.warn('[notify-admins] completion whatsapp', err?.message || err);
+    }
+  }
+
   // OTP entered (Ask OTP card / Start Work) — shared helper (same push as notification reply).
   if (evt === 'otp_entered') {
     const push = await notifyAdminsOtpEntered(db, { jobId, otp });
