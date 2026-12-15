@@ -6004,7 +6004,7 @@ const TechnicianDashboard = () => {
           service_brand: serviceBrand,
           actual_cost: Number.isFinite(parsedBill) ? parsedBill : 0,
           payment_amount: paymentAmount,
-          payment_method: dbPaymentMethod || (isBillAmountZero() ? null : paymentMode === 'PENDING_PAYMENT' ? null : 'CASH'),
+          payment_method: dbPaymentMethod || (isBillAmountZero() ? null : 'CASH'),
           payment_status: resolveJobCustomerPaymentStatus({
             billAmount: Number.isFinite(parsedBill) ? parsedBill : 0,
             mode: (paymentMode || '') as any,

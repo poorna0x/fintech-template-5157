@@ -522,6 +522,8 @@ export function SettingsPendingPaymentsDialogV2({
   const [completeConfirmOpen, setCompleteConfirmOpen] = useState(false);
   const [completeConfirmBusy, setCompleteConfirmBusy] = useState(false);
   const [completeTarget, setCompleteTarget] = useState<PendingPaymentReminder | null>(null);
+  /** How the balance was collected — written to the linked job’s payment_method. */
+  const [completeCollectMethod, setCompleteCollectMethod] = useState<'UPI' | 'CASH'>('UPI');
   const [offerWhatsAppAfterComplete, setOfferWhatsAppAfterComplete] = useState(true);
   const [denyOpen, setDenyOpen] = useState(false);
   const [denyBusy, setDenyBusy] = useState(false);
@@ -1621,6 +1623,7 @@ export function SettingsPendingPaymentsDialogV2({
 
   const handleMarkCompleted = (r: Reminder) => {
     setOfferWhatsAppAfterComplete(true);
+    setCompleteCollectMethod('UPI');
     setCompleteTarget(r as PendingPaymentReminder);
     setCompleteConfirmOpen(true);
   };
@@ -1655,6 +1658,7 @@ export function SettingsPendingPaymentsDialogV2({
             );
             const { error: jobUpdateErr } = await db.jobs.update(linkedJobId, {
               payment_status: 'PAID',
+              payment_method: completeCollectMethod,
               requirements: nextReqs,
             });
             if (jobUpdateErr) {
@@ -2291,7 +2295,10 @@ export function SettingsPendingPaymentsDialogV2({
           open={completeConfirmOpen}
           onOpenChange={(o) => {
             setCompleteConfirmOpen(o);
-            if (!o) setCompleteTarget(null);
+            if (!o) {
+              setCompleteTarget(null);
+              setCompleteCollectMethod('UPI');
+            }
           }}
         >
           <AlertDialogContent>
@@ -2301,6 +2308,21 @@ export function SettingsPendingPaymentsDialogV2({
                 This will mark this pending payment as completed and remove it from the pending list.
               </AlertDialogDescription>
             </AlertDialogHeader>
+            <div className="space-y-2 py-1 px-1">
+              <Label htmlFor="collect-payment-method">Collected via</Label>
+              <Select
+                value={completeCollectMethod}
+                onValueChange={(v) => setCompleteCollectMethod(v === 'CASH' ? 'CASH' : 'UPI')}
+              >
+                <SelectTrigger id="collect-payment-method">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="UPI">UPI / Online</SelectItem>
+                  <SelectItem value="CASH">Cash</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
             <div className="flex items-start gap-3 py-2 px-1">
               <Checkbox
                 id="offer-wa-after-complete"

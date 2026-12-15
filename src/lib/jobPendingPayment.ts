@@ -119,12 +119,13 @@ export function resolveDbPaymentMethodFromUi(
   mode: JobPaymentModeUi,
   paidTodayMode: PaidTodayMode | null | undefined,
   paidTodayAmount: number
-): 'CASH' | 'UPI' | 'PARTIAL' | null {
+): 'CASH' | 'UPI' | 'PARTIAL' | 'PENDING' | null {
   if (mode === 'CASH') return 'CASH';
   if (mode === 'ONLINE') return 'UPI';
   if (mode === 'PARTIAL') return 'PARTIAL';
   if (mode === 'PENDING_PAYMENT') {
-    if (!(paidTodayAmount > 0) || !paidTodayMode) return null;
+    // Partial paid today → that method; nothing paid yet → PENDING until collected.
+    if (!(paidTodayAmount > 0) || !paidTodayMode) return 'PENDING';
     if (paidTodayMode === 'CASH') return 'CASH';
     if (paidTodayMode === 'ONLINE') return 'UPI';
     return 'PARTIAL';

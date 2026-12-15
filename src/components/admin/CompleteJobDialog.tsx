@@ -481,9 +481,7 @@ export const CompleteJobDialog: React.FC<CompleteJobDialogProps> = ({
         service_brand: serviceBrand,
         actual_cost: parseFloat(billAmount) || 0,
         payment_amount: paymentAmount,
-        payment_method:
-          dbPaymentMethod ||
-          (isBillAmountZero() ? null : finalPaymentMode === 'PENDING_PAYMENT' ? null : 'CASH'),
+        payment_method: dbPaymentMethod || (isBillAmountZero() ? null : 'CASH'),
         payment_status: resolveJobCustomerPaymentStatus({
           billAmount: parseFloat(billAmount) || 0,
           mode: (finalPaymentMode || '') as any,

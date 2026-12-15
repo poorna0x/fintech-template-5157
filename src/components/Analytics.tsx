@@ -460,7 +460,12 @@ function buildAnalyticsPayloadFromDashboard(
     paymentMethodBreakdown: (dash.payment_method_breakdown || [])
       .filter((row) => Number(row.amount) > 0)
       .map((row) => ({
-        method: row.method === 'Unknown' ? 'Not set' : row.method,
+        method:
+          row.method === 'Unknown'
+            ? 'Not set'
+            : row.method === 'PENDING'
+              ? 'Pending'
+              : row.method,
         count: Number(row.count) || 0,
         amount: Number(row.amount) || 0,
       })),
@@ -490,7 +495,12 @@ function buildAnalyticsPayloadFromDashboard(
       paymentMethodBreakdown: (soft?.payment_method_breakdown || [])
         .filter((row) => Number(row.amount) > 0)
         .map((row) => ({
-          method: row.method === 'Unknown' ? 'Not set' : row.method,
+          method:
+            row.method === 'Unknown'
+              ? 'Not set'
+              : row.method === 'PENDING'
+                ? 'Pending'
+                : row.method,
           count: Number(row.count) || 0,
           amount: Number(row.amount) || 0,
         })),

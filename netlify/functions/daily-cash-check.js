@@ -88,15 +88,14 @@ exports.handler = async (event) => {
 
   const { startUtc, dateLabel } = istToday();
 
-  // Include null payment_method (pending with nothing paid today still has jobs;
-  // cashAmountForJob returns 0 for those). Also CASH/PARTIAL for paid-today cash.
+  // CASH/PARTIAL for cash collected today; PENDING/null for open pending (cashAmountForJob → 0).
   const { data: jobs, error: jobsErr } = await db
     .from('jobs')
     .select('assigned_technician_id,payment_method,payment_amount,actual_cost,requirements')
     .eq('status', 'COMPLETED')
     .gte('completed_at', startUtc.toISOString())
     .not('assigned_technician_id', 'is', null)
-    .or('payment_method.in.(CASH,PARTIAL),payment_method.is.null');
+    .or('payment_method.in.(CASH,PARTIAL,PENDING),payment_method.is.null');
   if (jobsErr) {
     console.error('[daily-cash-check] jobs query failed', jobsErr.message);
     return { statusCode: 500, body: 'Query failed' };

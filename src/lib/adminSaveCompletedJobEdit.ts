@@ -343,7 +343,7 @@ try {
   const previousReminderId = existingPending?.reminder_id || null;
 
   let paidTodayForPending = 0;
-  let jobsPaymentMethod: 'CASH' | 'UPI' | 'PARTIAL' | null = 'CASH';
+  let jobsPaymentMethod: 'CASH' | 'UPI' | 'PARTIAL' | 'PENDING' | null = 'CASH';
   let paymentStatus: 'PENDING' | 'PARTIAL' | 'PAID' =
     amount > 0 ? 'PAID' : 'PENDING';
 

@@ -219,12 +219,25 @@ export async function applyDeniedPendingPayment(input: {
           kept_amount: plan.kept,
         });
 
+    const keptMode = existing?.paid_today_mode;
+    const settledMethod =
+      plan.kept <= 0
+        ? null
+        : keptMode === 'CASH'
+          ? 'CASH'
+          : keptMode === 'ONLINE'
+            ? 'UPI'
+            : keptMode === 'PARTIAL'
+              ? 'PARTIAL'
+              : 'UPI';
+
     const { error: updateJobErr } = await supabase
       .from('jobs')
       .update({
         actual_cost: plan.kept,
         payment_amount: plan.kept,
         payment_status: 'PAID',
+        payment_method: settledMethod,
         requirements,
       })
       .eq('id', plan.jobId);
