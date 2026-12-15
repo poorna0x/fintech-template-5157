@@ -30,6 +30,7 @@ export function useAdminJobsRealtime({
   setCustomerPriorServiceStatus,
   jobIdsCompletedByAdminRef,
   onRealtimeResubscribed,
+  onJobCompleted,
 }: {
   isInitialLoad: boolean;
   isPollingEnabled: boolean;
@@ -45,6 +46,8 @@ export function useAdminJobsRealtime({
   >;
   jobIdsCompletedByAdminRef: React.MutableRefObject<Set<string>>;
   onRealtimeResubscribed: () => void | Promise<void>;
+  /** Drop the job from the open ongoing list before the refresh returns. */
+  onJobCompleted?: (jobId: string) => void;
 }) {
   const adminRealtimeStatusRef = useRef<string | null>(null);
   const onRealtimeResubscribedRef = useRef(onRealtimeResubscribed);
@@ -56,6 +59,7 @@ export function useAdminJobsRealtime({
   const setLastCheckedJobIdRef = useRef(setLastCheckedJobId);
   const setJobCountsRef = useRef(setJobCounts);
   const setCustomerPriorServiceStatusRef = useRef(setCustomerPriorServiceStatus);
+  const onJobCompletedRef = useRef(onJobCompleted);
   onRealtimeResubscribedRef.current = onRealtimeResubscribed;
   statusFilterRef.current = statusFilter;
   currentPageRef.current = currentPage;
@@ -65,6 +69,7 @@ export function useAdminJobsRealtime({
   setLastCheckedJobIdRef.current = setLastCheckedJobId;
   setJobCountsRef.current = setJobCounts;
   setCustomerPriorServiceStatusRef.current = setCustomerPriorServiceStatus;
+  onJobCompletedRef.current = onJobCompleted;
 
   useEffect(() => {
     if (isInitialLoad) return;
@@ -165,6 +170,7 @@ export function useAdminJobsRealtime({
           if (Number.isNaN(completedAtMs) || Date.now() - completedAtMs > 60_000) return;
           jobIdsCompletedByAdminRef.current.add(row.id);
           void playCompletedJobSoundRef.current();
+          onJobCompletedRef.current?.(row.id);
           // Badge moves now. The 25s counts cache would otherwise paint the old number.
           setJobCountsRef.current((prev) => ({
             ...prev,

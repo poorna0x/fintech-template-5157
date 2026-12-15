@@ -1841,13 +1841,16 @@ const AdminDashboard = () => {
   }, []);
 
   // Load job counts for stats cards (lightweight query)
+  const jobCountsRequestRef = useRef(0);
   const loadJobCounts = useCallback(async (opts?: { bypassCache?: boolean }) => {
+    const requestId = ++jobCountsRequestRef.current;
     try {
       const { data, error } = await db.jobs.getCounts({
         bypassCache: opts?.bypassCache,
         countOnlyNonAmcFollowUps: followUpDisplaySettings.countOnlyNonAmcFollowUps,
         followUpsDueWithinDays: FOLLOW_UP_COUNT_DUE_WITHIN_DAYS,
       });
+      if (requestId !== jobCountsRequestRef.current) return;
       if (error) {
         // ignore
       } else if (data) {
@@ -1858,6 +1861,17 @@ const AdminDashboard = () => {
       // ignore
     }
   }, [followUpDisplaySettings.countOnlyNonAmcFollowUps]);
+
+  const dropCompletedJobFromOngoing = useCallback((jobId: string) => {
+    // An ongoing refresh that started before this completion must not put the job back.
+    loadJobsRequestRef.current += 1;
+    setJobs((prev) => (prev.some((job) => job.id === jobId) ? prev.filter((job) => job.id !== jobId) : prev));
+    const next = ongoingJobsSnapshotRef.current.filter((job) => job.id !== jobId);
+    if (next.length !== ongoingJobsSnapshotRef.current.length) {
+      ongoingJobsSnapshotRef.current = next;
+      setModuleOngoingJobsSnapshot(next);
+    }
+  }, []);
 
 
   const getJobsListCacheKey = useCallback((
@@ -2795,6 +2809,7 @@ const AdminDashboard = () => {
     jobIdsCompletedByAdminRef,
     onRealtimeResubscribed: () =>
       resumeAdminSyncRef.current({ invalidateTabCaches: false }),
+    onJobCompleted: dropCompletedJobFromOngoing,
   });
 
   // Reload jobs when denied date filter changes
