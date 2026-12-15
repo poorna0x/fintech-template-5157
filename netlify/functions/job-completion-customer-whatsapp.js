@@ -244,7 +244,7 @@ async function sendJobCompletionCustomerWhatsApp(db, jobId) {
   const { data: settings } = await db
     .from('whatsapp_crm_settings')
     .select(
-      'enabled, allow_job_completion_whatsapp, auto_send_job_completion_whatsapp, completion_skip_dont_send, completion_include_review'
+      'enabled, allow_job_completion_whatsapp, auto_send_job_completion_whatsapp, completion_include_review'
     )
     .eq('id', 1)
     .maybeSingle();
@@ -269,7 +269,7 @@ async function sendJobCompletionCustomerWhatsApp(db, jobId) {
   }
 
   const reqs = flatReqs(job.requirements);
-  if (settings.completion_skip_dont_send !== false && reqs.some((row) => row.dont_send_message === true)) {
+  if (reqs.some((row) => row.dont_send_message === true)) {
     return { skipped: 'dont_send' };
   }
   if (reqs.some((row) => row.amc_info && typeof row.amc_info === 'object')) {
