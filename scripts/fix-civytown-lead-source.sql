@@ -11,19 +11,19 @@ SET
 WHERE slug IN ('civvytown', 'civytown')
    OR lower(btrim(label)) IN ('civvytown', 'civytown');
 
+-- Case-sensitive wrong spellings only — do not rematch correct "CivyTown".
 UPDATE public.jobs
 SET requirements = regexp_replace(
   requirements::text,
   '"lead_source"\s*:\s*"(Civytown|Civvytown|Civy Town|Civvy Town)"',
   '"lead_source": "CivyTown"',
-  'gi'
+  'g'
 )::jsonb
-WHERE requirements::text ~* '"lead_source"\s*:\s*"(Civytown|Civvytown|Civy Town|Civvy Town)"';
+WHERE requirements::text ~ '"lead_source"\s*:\s*"(Civytown|Civvytown|Civy Town|Civvy Town)"';
 
 UPDATE public.jobs
 SET lead_source = 'CivyTown'
-WHERE lower(regexp_replace(coalesce(btrim(lead_source), ''), '[\s_-]+', '', 'g')) IN ('civytown', 'civvytown')
-  AND lead_source IS DISTINCT FROM 'CivyTown';
+WHERE lead_source IN ('Civytown', 'Civvytown', 'Civy Town', 'Civvy Town');
 
 -- One lead cost for every CivyTown job, including older rows (₹229).
 UPDATE public.lead_sources
@@ -34,5 +34,5 @@ WHERE slug = 'civytown'
 
 UPDATE public.jobs
 SET lead_cost = 229
-WHERE lower(regexp_replace(coalesce(btrim(lead_source), ''), '[\s_-]+', '', 'g')) IN ('civytown', 'civvytown')
+WHERE lead_source = 'CivyTown'
   AND lead_cost IS DISTINCT FROM 229;
