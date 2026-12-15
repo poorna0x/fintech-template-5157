@@ -94,6 +94,7 @@ export async function sendJobCompletionWhatsApp(opts: {
   reviewToken?: string | null;
   fallbackWaMe?: boolean;
   forceWaMe?: boolean;
+  jobId?: string | null;
 }): Promise<JobCompletionWhatsAppSendResult> {
   const pending = Math.max(0, Number(opts.amountPending) || 0);
   const reviewUrl = String(opts.reviewUrl || '').trim();
@@ -180,6 +181,7 @@ export async function sendJobCompletionWhatsApp(opts: {
         headerImage,
         customerId: opts.customerId,
         source: 'job_completion',
+      jobId: opts.jobId,
       });
       if (cold.ok) {
         return { ...cold, usedTemplate: true, usedRichColdTemplate: true };
@@ -198,6 +200,7 @@ export async function sendJobCompletionWhatsApp(opts: {
         caption: waMeText.slice(0, 1024),
         customerId: opts.customerId,
         source: 'job_completion',
+      jobId: opts.jobId,
       });
       if (mediaResult.ok) {
         return { ...mediaResult, usedTemplate: false };
@@ -225,6 +228,7 @@ export async function sendJobCompletionWhatsApp(opts: {
       caption: waMeText.slice(0, 1024),
       customerId: opts.customerId,
       source: 'job_completion',
+      jobId: opts.jobId,
     });
     if (mediaResult.ok) {
       return { ...mediaResult, usedTemplate: false };
@@ -252,6 +256,7 @@ export async function sendJobCompletionWhatsApp(opts: {
       displayText: 'Review us',
       customerId: opts.customerId,
       source: 'job_completion',
+      jobId: opts.jobId,
       fallbackWaMe: false,
     });
     if (ctaResult.ok) {
@@ -273,6 +278,7 @@ export async function sendJobCompletionWhatsApp(opts: {
         text: waMeText,
         customerId: opts.customerId,
         source: 'job_completion',
+      jobId: opts.jobId,
         fallbackWaMe: false,
       });
 
@@ -317,6 +323,7 @@ export async function sendJobCompletionWhatsApp(opts: {
           : undefined,
       customerId: opts.customerId,
       source: 'job_completion',
+      jobId: opts.jobId,
     });
     if (letter.ok) {
       return { ...letter, usedTemplate: true, usedRichColdTemplate: true };
@@ -332,6 +339,7 @@ export async function sendJobCompletionWhatsApp(opts: {
       bodyParams: richColdParams,
       customerId: opts.customerId,
       source: 'job_completion',
+      jobId: opts.jobId,
     });
     if (rich.ok) {
       return {
@@ -350,6 +358,7 @@ export async function sendJobCompletionWhatsApp(opts: {
     bodyParams: WA_COLD.job_completion.bodyParams(opts.customerName, opts.amountCollected),
     customerId: opts.customerId,
     source: 'job_completion',
+    jobId: opts.jobId,
   });
 
   if (legacy.ok) {
@@ -648,6 +657,7 @@ export async function maybeAutoSendJobCompletionWhatsApp(opts: {
       reviewUrl: typeof job.reviewUrl === 'string' ? job.reviewUrl : null,
       reviewToken: typeof job.reviewToken === 'string' ? job.reviewToken : null,
       fallbackWaMe: false,
+      jobId,
     });
 
     if (result.ok && result.via === 'api') {

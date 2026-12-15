@@ -271,12 +271,38 @@ exports.handler = async (event) => {
       const source = String(body.source || body.sendSource || '')
         .trim()
         .toLowerCase();
-      if (source !== 'documents' && source !== 'pending_payment') {
+      const sendType = String(body.type || '').trim().toLowerCase();
+      const completionJobId = String(body.jobId || body.job_id || '').trim();
+      let completionAutoOn = false;
+      if (source === 'job_completion' && completionJobId) {
+        const settingsDb = getServiceSupabase();
+        if (settingsDb) {
+          const { data: wa } = await settingsDb
+            .from('whatsapp_crm_settings')
+            .select('enabled, allow_job_completion_whatsapp, auto_send_job_completion_whatsapp')
+            .eq('id', 1)
+            .maybeSingle();
+          completionAutoOn = Boolean(
+            wa &&
+              wa.enabled !== false &&
+              wa.allow_job_completion_whatsapp !== false &&
+              wa.auto_send_job_completion_whatsapp === true
+          );
+        }
+      }
+      const completionSend =
+        completionAutoOn &&
+        ['text', 'template', 'image', 'cta_url', 'interactive', 'interactive_cta'].includes(sendType);
+      if (source === 'job_completion' && !completionSend) {
+        return json(403, headers, {
+          error: 'Completion WhatsApp auto-send is off in Settings → WhatsApp',
+        });
+      }
+      if (source !== 'documents' && source !== 'pending_payment' && !completionSend) {
         return json(403, headers, {
           error: 'Technicians can only send AMC PDFs and pay QR on WhatsApp',
         });
       }
-      const sendType = String(body.type || '').trim().toLowerCase();
       if (source === 'documents' && sendType !== 'document' && sendType !== 'template') {
         return json(403, headers, {
           error: 'Technicians can only send AMC PDFs on WhatsApp',

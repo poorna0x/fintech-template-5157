@@ -159,6 +159,7 @@ export type SendAdminWhatsAppTextOptions = {
   fallbackWaMe?: boolean;
   /** Skip API and only open wa.me. */
   forceWaMe?: boolean;
+  jobId?: string | null;
   signal?: AbortSignal;
 };
 
@@ -203,6 +204,7 @@ export async function sendAdminWhatsAppText(
         ...(options.seedPendingAction
           ? { seedPendingAction: options.seedPendingAction }
           : {}),
+        ...(options.jobId ? { jobId: options.jobId } : {}),
       }),
       signal: abortSignalWithTimeout(options.signal, 120_000),
     });
@@ -263,6 +265,7 @@ export type SendAdminWhatsAppCtaUrlOptions = {
   customerName?: string | null;
   source?: WhatsAppSendSource;
   fallbackWaMe?: boolean;
+  jobId?: string | null;
 };
 
 /** 24h interactive Pay now (or any HTTPS CTA) button. */
@@ -298,6 +301,7 @@ export async function sendAdminWhatsAppCtaUrl(
         ...(options.customerId ? { customerId: options.customerId } : {}),
         ...(options.customerName ? { customerName: options.customerName } : {}),
         ...(options.source ? { source: options.source } : {}),
+        ...(options.jobId ? { jobId: options.jobId } : {}),
       }),
     });
     const data = await res.json().catch(() => ({}));
