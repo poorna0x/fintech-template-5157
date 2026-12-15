@@ -461,6 +461,44 @@ export type AutoSendJobCompletionResult =
   | 'window_closed'
   | 'failed';
 
+export type JobCompletionWhatsAppFlags = {
+  enabled: boolean;
+  allowJobCompletion: boolean;
+  autoSend: boolean;
+  skipDontSend: boolean;
+  includeReview: boolean;
+};
+
+/**
+ * Completion switches only. Technicians cannot SELECT whatsapp_crm_settings
+ * (admin RLS), so the phone must use this RPC or auto-send looks off.
+ */
+export async function fetchJobCompletionWhatsAppFlags(): Promise<JobCompletionWhatsAppFlags | null> {
+  const { data, error } = await supabase.rpc('get_job_completion_whatsapp_flags');
+  if (error || !data || typeof data !== 'object') return null;
+  const row = data as Record<string, unknown>;
+  return {
+    enabled: row.enabled !== false,
+    allowJobCompletion: row.allow_job_completion_whatsapp !== false,
+    autoSend: row.auto_send_job_completion_whatsapp === true,
+    skipDontSend: row.completion_skip_dont_send !== false,
+    includeReview: row.completion_include_review !== false,
+  };
+}
+
+async function resolveJobCompletionWhatsAppFlags(): Promise<JobCompletionWhatsAppFlags> {
+  const fromRpc = await fetchJobCompletionWhatsAppFlags();
+  if (fromRpc) return fromRpc;
+  const { settings } = await fetchWhatsAppCrmSettings();
+  return {
+    enabled: settings.enabled !== false,
+    allowJobCompletion: settings.allow_job_completion_whatsapp !== false,
+    autoSend: settings.auto_send_job_completion_whatsapp === true,
+    skipDontSend: settings.completion_skip_dont_send !== false,
+    includeReview: settings.completion_include_review !== false,
+  };
+}
+
 /**
  * After job completion: if auto-send is ON, send brand completion WhatsApp (24h window).
  * Soft-fails — never blocks completion UI.
@@ -479,18 +517,18 @@ export async function maybeAutoSendJobCompletionWhatsApp(opts: {
   const notify = opts.notify !== false;
 
   try {
-    const { settings } = await fetchWhatsAppCrmSettings();
+    const settings = await resolveJobCompletionWhatsAppFlags();
     if (!opts.force) {
-      if (!settings.enabled || settings.allow_job_completion_whatsapp === false) {
+      if (!settings.enabled || !settings.allowJobCompletion) {
         return 'skipped';
       }
-      if (settings.auto_send_job_completion_whatsapp !== true) {
+      if (!settings.autoSend) {
         return 'skipped';
       }
     }
 
     if (
-      settings.completion_skip_dont_send !== false &&
+      settings.skipDontSend &&
       jobHasDontSendCompletionMessage(job)
     ) {
       if (notify) {
@@ -524,7 +562,7 @@ export async function maybeAutoSendJobCompletionWhatsApp(opts: {
       normalizeDocumentBrand(job.serviceBrand) ||
       'elevenro';
 
-    if (settings.completion_include_review !== false && !jobHasSkipReview(job)) {
+    if (settings.includeReview && !jobHasSkipReview(job)) {
       try {
         const { createJobReviewInvite } = await import('@/lib/jobReviews');
         const technicianId =
