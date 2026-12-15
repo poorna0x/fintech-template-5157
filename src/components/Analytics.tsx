@@ -458,9 +458,9 @@ function buildAnalyticsPayloadFromDashboard(
       amount: Number(row.amount) || 0,
     })),
     paymentMethodBreakdown: (dash.payment_method_breakdown || [])
-      .filter((row) => !(row.method === 'Unknown' && Number(row.amount) === 0))
+      .filter((row) => Number(row.amount) > 0)
       .map((row) => ({
-        method: row.method,
+        method: row.method === 'Unknown' ? 'Not set' : row.method,
         count: Number(row.count) || 0,
         amount: Number(row.amount) || 0,
       })),
@@ -488,9 +488,9 @@ function buildAnalyticsPayloadFromDashboard(
         amount: Number(row.amount) || 0,
       })),
       paymentMethodBreakdown: (soft?.payment_method_breakdown || [])
-        .filter((row) => !(row.method === 'Unknown' && Number(row.amount) === 0))
+        .filter((row) => Number(row.amount) > 0)
         .map((row) => ({
-          method: row.method,
+          method: row.method === 'Unknown' ? 'Not set' : row.method,
           count: Number(row.count) || 0,
           amount: Number(row.amount) || 0,
         })),
@@ -1227,12 +1227,15 @@ const Analytics = () => {
         }
       });
       
-      // Payment Method Breakdown
+      // Payment Method Breakdown (billed jobs only — free/₹0 completions have no method)
       const paymentMethodMap: Record<string, { count: number; amount: number }> = {};
       completedJobs.forEach((job: any) => {
         if (!job) return;
-        const method = job.payment_method || 'Unknown';
         const amount = Number(job.payment_amount || job.actual_cost || 0);
+        if (amount <= 0) return;
+        const method = (typeof job.payment_method === 'string' && job.payment_method.trim())
+          ? job.payment_method.trim()
+          : 'Not set';
         if (!paymentMethodMap[method]) {
           paymentMethodMap[method] = { count: 0, amount: 0 };
         }
@@ -1312,12 +1315,15 @@ const Analytics = () => {
         softenerServiceTypeMap[serviceType].amount += amount;
       });
       
-      // Softener Payment Method Breakdown
+      // Softener Payment Method Breakdown (billed jobs only)
       const softenerPaymentMethodMap: Record<string, { count: number; amount: number }> = {};
       softenerCompletedForBilling.forEach((job: any) => {
         if (!job) return;
-        const method = job.payment_method || 'Unknown';
         const amount = Number(job.payment_amount || job.actual_cost || 0);
+        if (amount <= 0) return;
+        const method = (typeof job.payment_method === 'string' && job.payment_method.trim())
+          ? job.payment_method.trim()
+          : 'Not set';
         if (!softenerPaymentMethodMap[method]) {
           softenerPaymentMethodMap[method] = { count: 0, amount: 0 };
         }
@@ -1497,8 +1503,11 @@ const Analytics = () => {
           .map(([serviceType, stats]) => ({ serviceType, ...stats }))
           .sort((a, b) => b.amount - a.amount),
         paymentMethodBreakdown: Object.entries(paymentMethodMap)
-          .filter(([method, stats]) => !(method === 'Unknown' && stats.amount === 0))
-          .map(([method, stats]) => ({ method, ...stats }))
+          .filter(([, stats]) => stats.amount > 0)
+          .map(([method, stats]) => ({
+            method: method === 'Unknown' ? 'Not set' : method,
+            ...stats,
+          }))
           .sort((a, b) => b.amount - a.amount),
         dailyStats,
         softenerData: {
@@ -1515,8 +1524,11 @@ const Analytics = () => {
             .map(([serviceType, stats]) => ({ serviceType, ...stats }))
             .sort((a, b) => b.amount - a.amount),
           paymentMethodBreakdown: Object.entries(softenerPaymentMethodMap)
-            .filter(([method, stats]) => !(method === 'Unknown' && stats.amount === 0))
-            .map(([method, stats]) => ({ method, ...stats }))
+            .filter(([, stats]) => stats.amount > 0)
+            .map(([method, stats]) => ({
+              method: method === 'Unknown' ? 'Not set' : method,
+              ...stats,
+            }))
             .sort((a, b) => b.amount - a.amount),
           technicianStats: Object.values(softenerTechnicianStatsMap)
             .sort((a, b) => b.completedJobs - a.completedJobs),

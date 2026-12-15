@@ -239,10 +239,11 @@ BEGIN
     ), '[]'::jsonb) AS rows
     FROM (
       SELECT
-        coalesce(nullif(btrim(j.payment_method), ''), 'Unknown') AS payment_method,
+        coalesce(nullif(btrim(j.payment_method), ''), 'Not set') AS payment_method,
         count(*)::integer AS cnt,
         coalesce(sum(public.analytics_job_billing(j.payment_amount, j.actual_cost)), 0)::numeric AS amt
       FROM completed_jobs j
+      WHERE public.analytics_job_billing(j.payment_amount, j.actual_cost) > 0
       GROUP BY 1
     ) pm
   ),
@@ -369,10 +370,11 @@ BEGIN
     ), '[]'::jsonb) AS rows
     FROM (
       SELECT
-        coalesce(nullif(btrim(j.payment_method), ''), 'Unknown') AS payment_method,
+        coalesce(nullif(btrim(j.payment_method), ''), 'Not set') AS payment_method,
         count(*)::integer AS cnt,
         coalesce(sum(public.analytics_job_billing(j.payment_amount, j.actual_cost)), 0)::numeric AS amt
       FROM softener_completed j
+      WHERE public.analytics_job_billing(j.payment_amount, j.actual_cost) > 0
       GROUP BY 1
     ) pm
   ),

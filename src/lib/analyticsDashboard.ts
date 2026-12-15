@@ -1036,8 +1036,10 @@ export function matchesTrendDrilldownJob(
   }
   if (filters.paymentMethod) {
     const pm = typeof job.payment_method === 'string' ? job.payment_method.trim() : '';
-    const label = pm || 'Unknown';
-    if (label !== filters.paymentMethod) return false;
+    const label = pm || 'Not set';
+    if (label !== filters.paymentMethod && !(filters.paymentMethod === 'Unknown' && label === 'Not set')) {
+      return false;
+    }
   }
   return true;
 }

@@ -127,7 +127,7 @@ BEGIN
     )
     AND (
       p_payment_method IS NULL
-      OR coalesce(nullif(btrim(r.payment_method), ''), 'Unknown') = p_payment_method
+      OR coalesce(nullif(btrim(r.payment_method), ''), 'Not set') = p_payment_method
     )
   ),
   filtered AS (
@@ -539,7 +539,7 @@ BEGIN
     AND (p_technician_id IS NULL OR r.assigned_technician_id = p_technician_id)
     AND (
       p_payment_method IS NULL
-      OR coalesce(nullif(btrim(r.payment_method), ''), 'Unknown') = p_payment_method
+      OR coalesce(nullif(btrim(r.payment_method), ''), 'Not set') = p_payment_method
     )
   ),
   bucket_a AS (

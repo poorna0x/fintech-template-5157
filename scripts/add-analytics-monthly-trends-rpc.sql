@@ -105,7 +105,7 @@ BEGIN
       AND (p_technician_id IS NULL OR j.assigned_technician_id = p_technician_id)
       AND (
         p_payment_method IS NULL
-        OR coalesce(nullif(btrim(j.payment_method), ''), 'Unknown') = p_payment_method
+        OR coalesce(nullif(btrim(j.payment_method), ''), 'Not set') = p_payment_method
       )
   ),
   bucketed AS (
