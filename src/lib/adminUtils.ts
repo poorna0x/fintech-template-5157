@@ -915,6 +915,8 @@ const LEAD_TYPE_NORMALIZE_MAP: Record<string, string> = {
   hometrianglesrujan: 'Home Triangle-Srujan',
   hometriangle3: 'Home Triangle-3',
   localramu: 'Local Ramu',
+  civytown: 'CivyTown',
+  civvytown: 'CivyTown',
   admincreated: 'Admin Created',
   other: 'Other',
 };

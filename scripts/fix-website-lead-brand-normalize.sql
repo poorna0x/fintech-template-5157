@@ -34,6 +34,8 @@ AS $$
       THEN 'Home Triangle-3'
     WHEN lower(regexp_replace(regexp_replace(coalesce(btrim(p), ''), '[\s_-]+', '', 'g'), '[^\w]', '', 'g')) = 'localramu'
       THEN 'Local Ramu'
+    WHEN lower(regexp_replace(regexp_replace(coalesce(btrim(p), ''), '[\s_-]+', '', 'g'), '[^\w]', '', 'g')) IN ('civytown', 'civvytown')
+      THEN 'CivyTown'
     WHEN lower(regexp_replace(regexp_replace(coalesce(btrim(p), ''), '[\s_-]+', '', 'g'), '[^\w]', '', 'g')) = 'other'
       THEN 'Other'
     ELSE btrim(p)
