@@ -24,3 +24,15 @@ UPDATE public.jobs
 SET lead_source = 'CivyTown'
 WHERE lower(regexp_replace(coalesce(btrim(lead_source), ''), '[\s_-]+', '', 'g')) IN ('civytown', 'civvytown')
   AND lead_source IS DISTINCT FROM 'CivyTown';
+
+-- One lead cost for every CivyTown job, including older rows (₹229).
+UPDATE public.lead_sources
+SET default_cost_inr = 229,
+    updated_at = now()
+WHERE slug = 'civytown'
+  AND default_cost_inr IS DISTINCT FROM 229;
+
+UPDATE public.jobs
+SET lead_cost = 229
+WHERE lower(regexp_replace(coalesce(btrim(lead_source), ''), '[\s_-]+', '', 'g')) IN ('civytown', 'civvytown')
+  AND lead_cost IS DISTINCT FROM 229;
