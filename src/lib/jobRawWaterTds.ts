@@ -37,9 +37,9 @@ function visitTdsFieldWasStored(value: unknown): boolean {
 }
 
 /**
- * TDS for this visit. Prefers jobs.raw_water_tds (0 means none entered).
- * Falls back to the customer field only for legacy RO jobs that never stored a visit reading.
- * Softener visits never show customer TDS.
+ * TDS saved on this visit only. customers.raw_water_tds is the latest reading
+ * and changes on the next completion, so it must not be shown on older jobs.
+ * Softener visits and jobs with no stored reading show nothing.
  */
 export function jobVisitRawWaterTdsPpm(job: {
   raw_water_tds?: unknown;
@@ -50,19 +50,13 @@ export function jobVisitRawWaterTdsPpm(job: {
   serviceSubType?: unknown;
   customer?: { raw_water_tds?: unknown; rawWaterTds?: unknown } | null;
 } | null | undefined): number | null {
-  if (!job) return null;
+  if (!job || isSoftenerJobVisit(job)) return null;
   const own = job.raw_water_tds !== undefined && job.raw_water_tds !== null ? job.raw_water_tds : job.rawWaterTds;
-  if (visitTdsFieldWasStored(own)) {
-    return parsePositiveTdsPpm(own);
-  }
-  if (isSoftenerJobVisit(job)) return null;
-  return (
-    parsePositiveTdsPpm(job.customer?.raw_water_tds) ??
-    parsePositiveTdsPpm(job.customer?.rawWaterTds)
-  );
+  if (!visitTdsFieldWasStored(own)) return null;
+  return parsePositiveTdsPpm(own);
 }
 
-/** Prefill for completed-job edit. Own visit value first; legacy RO jobs use customer TDS. */
+/** Prefill for completed-job edit. Only the number stored on this job. */
 export function rawWaterTdsEditInput(job: {
   raw_water_tds?: unknown;
   rawWaterTds?: unknown;
@@ -74,11 +68,8 @@ export function rawWaterTdsEditInput(job: {
 } | null | undefined): string {
   if (!job || isSoftenerJobVisit(job)) return '';
   const own = job.raw_water_tds !== undefined && job.raw_water_tds !== null ? job.raw_water_tds : job.rawWaterTds;
-  if (visitTdsFieldWasStored(own)) {
-    const n = parseInt(String(own).trim(), 10);
-    if (!Number.isFinite(n) || n <= 0) return '';
-    return String(n);
-  }
-  const fallback = jobVisitRawWaterTdsPpm(job);
-  return fallback != null ? String(fallback) : '';
+  if (!visitTdsFieldWasStored(own)) return '';
+  const n = parseInt(String(own).trim(), 10);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  return String(n);
 }
