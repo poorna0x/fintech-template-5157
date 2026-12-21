@@ -152,8 +152,10 @@ function shouldHoldForFreshPing(pending, fresh) {
   return Boolean(pending) && fresh !== true;
 }
 
-function turnstileConfigured() {
-  return String(process.env.TURNSTILE_SECRET_KEY || '').trim().length > 0;
+const { getTurnstileSecret } = require('./turnstile-secret');
+
+async function turnstileConfigured() {
+  return (await getTurnstileSecret()).length > 0;
 }
 
 function cookieSecret() {
@@ -215,8 +217,8 @@ function whereCookieHeader(value, secure) {
 }
 
 async function verifyTurnstileToken(token, remoteIp) {
-  const secret = String(process.env.TURNSTILE_SECRET_KEY || '').trim();
-  if (!secret) return true;
+  const secret = await getTurnstileSecret();
+  if (!secret) return false;
   const response = String(token || '').trim();
   if (!response) return false;
   try {

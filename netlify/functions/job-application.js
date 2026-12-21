@@ -49,8 +49,11 @@ function cleanLine(value, max) {
   return String(value || '').replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
-function turnstileConfigured() {
-  return String(process.env.TURNSTILE_SECRET_KEY || '').trim().length > 0;
+const { getTurnstileSecret } = require('./turnstile-secret');
+const { isProduction } = require('./cors-helper');
+
+async function turnstileConfigured() {
+  return (await getTurnstileSecret()).length > 0;
 }
 
 function clientIp(event) {
@@ -67,8 +70,8 @@ function clientIp(event) {
 }
 
 async function verifyTurnstileToken(token, remoteIp) {
-  const secret = String(process.env.TURNSTILE_SECRET_KEY || '').trim();
-  if (!secret) return true;
+  const secret = await getTurnstileSecret();
+  if (!secret) return false;
   const response = String(token || '').trim();
   if (!response || response.length > 4096) return false;
   try {
@@ -301,7 +304,12 @@ exports.handler = async (event) => {
     return json(400, headers, { error: 'Security check failed. Refresh the page and try again.' });
   }
 
-  if (turnstileConfigured()) {
+  const turnstileReady = await turnstileConfigured();
+  if (!turnstileReady && isProduction()) {
+    releaseLoginTokenReservation(altcha.consumeKey);
+    return json(503, headers, { error: 'Security check unavailable' });
+  }
+  if (turnstileReady) {
     const human = await verifyTurnstileToken(body.turnstileToken, clientIp(event));
     if (!human) {
       releaseLoginTokenReservation(altcha.consumeKey);

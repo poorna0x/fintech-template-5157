@@ -8431,62 +8431,61 @@ export const db = {
    * Admin: slim `select` + dismiss update. Poll interval should stay ≥ 60s to limit egress.
    */
   bookingAbandonments: {
-    async upsertFromPublicPage(row: {
-      full_name: string;
-      phone: string;
-      phone_normalized: string;
-      step_reached: number;
-      bucket_date: string;
-    }) {
-      const { error } = await supabase.from('booking_abandonments').upsert(
-        {
-          full_name: row.full_name.trim(),
-          phone: row.phone,
-          phone_normalized: row.phone_normalized,
-          step_reached: row.step_reached,
-          bucket_date: row.bucket_date,
-          dismissed_at: null,
-        },
-        { onConflict: 'phone_normalized,bucket_date' }
-      );
-      return { error };
+    async upsertFromPublicPage(
+      row: {
+        full_name: string;
+        phone: string;
+        phone_normalized: string;
+        step_reached: number;
+        bucket_date: string;
+      },
+      ctx?: { altchaLoginToken?: string; altchaPayload?: string }
+    ) {
+      try {
+        const res = await fetch('/.netlify/functions/booking-abandonment', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...row,
+            full_name: row.full_name.trim(),
+            altchaLoginToken: ctx?.altchaLoginToken,
+            altchaPayload: ctx?.altchaPayload,
+          }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          return { error: { message: json.error || `HTTP ${res.status}` } };
+        }
+        return { error: null };
+      } catch (e) {
+        return { error: { message: e instanceof Error ? e.message : 'Request failed' } };
+      }
     },
 
     /** For `pagehide` / tab close: browser may cancel ordinary fetch; keepalive improves delivery. */
-    async upsertFromPublicPageKeepalive(row: {
-      full_name: string;
-      phone: string;
-      phone_normalized: string;
-      step_reached: number;
-      bucket_date: string;
-    }): Promise<{ ok: boolean }> {
+    async upsertFromPublicPageKeepalive(
+      row: {
+        full_name: string;
+        phone: string;
+        phone_normalized: string;
+        step_reached: number;
+        bucket_date: string;
+      },
+      ctx?: { altchaLoginToken?: string; altchaPayload?: string }
+    ): Promise<{ ok: boolean }> {
       if (typeof fetch === 'undefined') return { ok: false };
-      const key = buildTimeKey;
-      const base = buildTimeUrl.replace(/\/$/, '');
       try {
-        const res = await fetch(
-          `${base}/rest/v1/booking_abandonments?on_conflict=phone_normalized,bucket_date`,
-          {
-            method: 'POST',
-            headers: {
-              apikey: key,
-              Authorization: `Bearer ${key}`,
-              'Content-Type': 'application/json',
-              Prefer: 'resolution=merge-duplicates,return=minimal',
-            },
-            body: JSON.stringify([
-              {
-                full_name: row.full_name.trim(),
-                phone: row.phone,
-                phone_normalized: row.phone_normalized,
-                step_reached: row.step_reached,
-                bucket_date: row.bucket_date,
-                dismissed_at: null,
-              },
-            ]),
-            keepalive: true,
-          }
-        );
+        const res = await fetch('/.netlify/functions/booking-abandonment', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...row,
+            full_name: row.full_name.trim(),
+            altchaLoginToken: ctx?.altchaLoginToken,
+            altchaPayload: ctx?.altchaPayload,
+          }),
+          keepalive: true,
+        });
         return { ok: res.ok };
       } catch {
         return { ok: false };

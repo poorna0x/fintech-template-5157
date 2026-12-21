@@ -22,12 +22,9 @@ CREATE INDEX IF NOT EXISTS idx_booking_abandonments_active
 
 ALTER TABLE public.booking_abandonments ENABLE ROW LEVEL SECURITY;
 
+-- Public inserts are closed. Website writes go through booking-abandonment.
 DROP POLICY IF EXISTS "Allow anon insert booking abandonments" ON public.booking_abandonments;
-CREATE POLICY "Allow anon insert booking abandonments"
-  ON public.booking_abandonments
-  FOR INSERT
-  TO anon
-  WITH CHECK (true);
+REVOKE ALL ON TABLE public.booking_abandonments FROM anon;
 
 DROP POLICY IF EXISTS "Allow authenticated read booking abandonments" ON public.booking_abandonments;
 CREATE POLICY "Allow authenticated read booking abandonments"

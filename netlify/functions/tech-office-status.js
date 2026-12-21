@@ -159,7 +159,7 @@ exports.handler = async (event) => {
   const existingCookie = readCookie(cookieHeader, COOKIE_NAME);
   const cookieOk = verifyWhereCookie(existingCookie, tokenHash);
 
-  if (turnstileConfigured() && !cookieOk) {
+  if ((await turnstileConfigured()) && !cookieOk) {
     const ok = await verifyTurnstileToken(body.turnstileToken, clientIp(event));
     if (!ok) {
       return json(403, corsHeaders, { ok: false, error: 'bot' });

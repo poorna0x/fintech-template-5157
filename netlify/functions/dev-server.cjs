@@ -133,6 +133,8 @@ const server = http.createServer((req, res) => {
     handler = cloudinarySignedUrl;
   } else if (req.url.startsWith('/.netlify/functions/booking-intent')) {
     handler = loadFn('booking-intent');
+  } else if (req.url.startsWith('/.netlify/functions/booking-abandonment')) {
+    handler = loadFn('booking-abandonment');
   } else if (req.url.startsWith('/.netlify/functions/booking-job-create')) {
     handler = bookingJobCreate;
   } else if (req.url.startsWith('/.netlify/functions/privacy-data-export')) {

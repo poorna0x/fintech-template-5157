@@ -482,9 +482,7 @@ const Booking: React.FC = () => {
     ) => {
       const name = formData.fullName.trim();
       const phoneNorm = normalizePhoneNumber(formData.phone);
-      // No ALTCHA gate: capture the live intent immediately. The booking-intent
-      // function no longer requires a token (the real booking still does).
-      if (name.length < 2 || !/^[6-9]\d{9}$/.test(phoneNorm)) {
+      if (!altchaLoginToken || name.length < 2 || !/^[6-9]\d{9}$/.test(phoneNorm)) {
         return;
       }
       const fromForm = bookingIntentLocationPayload({
@@ -565,8 +563,7 @@ const Booking: React.FC = () => {
     }
     const name = formData.fullName.trim();
     const phoneNorm = normalizePhoneNumber(formData.phone);
-    // No ALTCHA gate — fire as soon as name + phone are valid.
-    if (name.length < 2 || !/^[6-9]\d{9}$/.test(phoneNorm)) {
+    if (!altchaLoginToken || name.length < 2 || !/^[6-9]\d{9}$/.test(phoneNorm)) {
       if (websiteIntentTimerRef.current) {
         clearTimeout(websiteIntentTimerRef.current);
         websiteIntentTimerRef.current = null;

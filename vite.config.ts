@@ -126,6 +126,10 @@ export default defineConfig(({ mode }) => ({
         target: 'http://localhost:8888',
         changeOrigin: true,
       },
+      '/.netlify/functions/booking-abandonment': {
+        target: 'http://localhost:8888',
+        changeOrigin: true,
+      },
       // ALTCHA challenge + login must share the same HMAC. If login stays on the
       // production catch-all, admin/technician get "Invalid login token signature".
       '/.netlify/functions/altcha-verify': {
