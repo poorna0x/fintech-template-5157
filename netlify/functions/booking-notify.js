@@ -47,6 +47,7 @@ function brandLabel(source, domain) {
   const s = String(source || '').toLowerCase();
   const d = String(domain || '').toLowerCase();
   if (s.includes('elevenro') || d.includes('elevenro')) return 'ElevenRO';
+  if (s.includes('trustflow') || s.includes('trust flow') || d.includes('trustflow')) return 'Trust Flow';
   if (s.includes('hydrogenro') || d.includes('hydrogenro')) return 'HydrogenRO';
   return 'Website';
 }

@@ -16,6 +16,8 @@ const PRODUCTION_ORIGINS = [
   'https://hydrogenro.netlify.app',
   'https://elevenro.com',
   'https://www.elevenro.com',
+  'https://trustflow.company',
+  'https://www.trustflow.company',
 ];
 
 /** Local `netlify dev` / dev-server only — not Netlify deployed functions. */

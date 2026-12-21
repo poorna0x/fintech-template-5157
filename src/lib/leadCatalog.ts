@@ -44,6 +44,7 @@ export type LeadCatalog = {
 export const LEGACY_LEAD_SOURCE_LABELS = [
   'Website (HydrogenRO)',
   'Website (ElevenRO)',
+  'Website (Trust Flow)',
   'Direct call',
   'Google-Leads',
   'RO care india',
@@ -58,6 +59,7 @@ export const LEGACY_LEAD_SOURCE_LABELS = [
 export const WEBSITE_LEAD_BRAND_LABELS = [
   'Website (HydrogenRO)',
   'Website (ElevenRO)',
+  'Website (Trust Flow)',
 ] as const;
 
 export function expandWebsiteLeadSourceOptions<T extends { label: string; id?: string }>(
@@ -80,6 +82,11 @@ export function expandWebsiteLeadSourceOptions<T extends { label: string; id?: s
           {
             id: 'website_elevenro',
             label: 'Website (ElevenRO)',
+            allow_custom_text: false,
+          } as T,
+          {
+            id: 'website_trustflow',
+            label: 'Website (Trust Flow)',
             allow_custom_text: false,
           } as T
         );
@@ -609,6 +616,14 @@ export function normalizeWebsiteLeadBrandLabel(value: string): string | null {
     key.startsWith('websiteeleven')
   ) {
     return 'Website (ElevenRO)';
+  }
+  if (
+    key === 'websitetrustflow' ||
+    key === 'websitetfo' ||
+    key === 'websitetrustflowcompany' ||
+    key.startsWith('websitetrust')
+  ) {
+    return 'Website (Trust Flow)';
   }
   return null;
 }

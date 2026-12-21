@@ -26,6 +26,7 @@ type Row = {
 const SITE_LABEL: Record<string, string> = {
   hydrogenro: 'HydrogenRO',
   elevenro: 'ElevenRO',
+  trustflow: 'Trust Flow',
 };
 
 const STEP_LABEL: Record<number, string> = {

@@ -11,7 +11,7 @@ const {
 } = require('./booking-guard');
 const { checkRateLimit, checkRateLimitForKey } = require('./rate-limiter');
 
-const SITE_KEYS = new Set(['hydrogenro', 'elevenro']);
+const SITE_KEYS = new Set(['hydrogenro', 'elevenro', 'trustflow']);
 
 function sanitizeLocationLabel(raw) {
   const s = String(raw || '')

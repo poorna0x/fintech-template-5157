@@ -696,6 +696,7 @@ function resolveWebsiteLeadLabel(
   const bookingDomain = String(job.booking_domain ?? '').trim();
   if (bookingSource === 'elevenro') return 'Website (ElevenRO)';
   if (bookingSource === 'hydrogenro') return 'Website (HydrogenRO)';
+  if (bookingSource === 'trustflow') return 'Website (Trust Flow)';
   if (bookingDomain) {
     return (
       normalizeWebsiteLeadBrandLabel(`Website (${bookingDomain})`) ||

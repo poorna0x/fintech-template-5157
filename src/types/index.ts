@@ -755,7 +755,7 @@ export interface Database {
           full_name: string;
           phone: string;
           phone_normalized: string;
-          site_key: 'hydrogenro' | 'elevenro';
+          site_key: 'hydrogenro' | 'elevenro' | 'trustflow';
           current_step: number;
           created_at: string;
           updated_at: string;
@@ -779,7 +779,7 @@ export interface Database {
           full_name: string;
           phone: string;
           phone_normalized: string;
-          site_key: 'hydrogenro' | 'elevenro';
+          site_key: 'hydrogenro' | 'elevenro' | 'trustflow';
           current_step: number;
           intent_created_at: string | null;
           intent_updated_at: string | null;

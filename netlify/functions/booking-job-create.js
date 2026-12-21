@@ -310,7 +310,9 @@ exports.handler = async (event) => {
       (data && (data.customer_id || data.customerId)) || row.customer_id || null;
     const brandRaw =
       body.brand ||
-      (row.booking_source === 'elevenro' || row.booking_source === 'hydrogenro'
+      (row.booking_source === 'elevenro' ||
+      row.booking_source === 'hydrogenro' ||
+      row.booking_source === 'trustflow'
         ? row.booking_source
         : null) ||
       process.env.VITE_WEBSITE_BOOKING_SITE_KEY ||

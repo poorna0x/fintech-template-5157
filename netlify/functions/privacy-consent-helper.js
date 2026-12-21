@@ -8,6 +8,7 @@ function normalizeBrand(brand) {
     .trim()
     .toLowerCase();
   if (b === 'elevenro' || b === 'eleven' || b === 'ero') return 'elevenro';
+  if (b === 'trustflow' || b === 'trust flow' || b === 'tfo' || b.includes('trust')) return 'trustflow';
   return 'hydrogenro';
 }
 

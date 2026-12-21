@@ -1056,6 +1056,8 @@ export const AdminCustomerJobsList = memo(function AdminCustomerJobsList() {
                               leadSource = 'Website (ElevenRO)';
                             } else if (bookingSource === 'hydrogenro') {
                               leadSource = 'Website (HydrogenRO)';
+                            } else if (bookingSource === 'trustflow') {
+                              leadSource = 'Website (Trust Flow)';
                             } else if (bookingDomain) {
                               leadSource = `Website (${bookingDomain})`;
                             }
@@ -1065,6 +1067,8 @@ export const AdminCustomerJobsList = memo(function AdminCustomerJobsList() {
                               leadSource = 'Website (ElevenRO)';
                             } else if (bookingSource === 'hydrogenro') {
                               leadSource = 'Website (HydrogenRO)';
+                            } else if (bookingSource === 'trustflow') {
+                              leadSource = 'Website (Trust Flow)';
                             } else if (bookingDomain) {
                               leadSource = `Website (${bookingDomain})`;
                             }
@@ -1115,7 +1119,7 @@ export const AdminCustomerJobsList = memo(function AdminCustomerJobsList() {
                             <div className="min-w-0 flex-1">
                               <div className="text-xs text-gray-500">Served As</div>
                               <div className="font-medium text-gray-900 break-words">
-                                {(job as any).service_brand === 'elevenro' ? 'ElevenRO' : (job as any).service_brand === 'hydrogenro' ? 'HydrogenRO' : (job as any).service_brand}
+                                {(job as any).service_brand === 'elevenro' ? 'ElevenRO' : (job as any).service_brand === 'trustflow' ? 'Trust Flow' : (job as any).service_brand === 'hydrogenro' ? 'HydrogenRO' : (job as any).service_brand}
                               </div>
                             </div>
                           </div>
