@@ -141,6 +141,9 @@ function isUnsafeColdFallback(primaryName, fallbackName) {
   }
   if (primaryBooking) {
     if (fbPayment || fbJobDone || fbDoc) return true;
+    // Trust Flow confirmation must stay on Trust Flow copy.
+    if (/_tfo/i.test(primary) && /_hro|_ero/i.test(fb)) return true;
+    if (/_tfo/i.test(primary) && fbSmoke) return true;
     return false;
   }
   if (primaryServiceDue) {
@@ -538,7 +541,9 @@ function buildFallbackAttempts(primaryName, bodyParams, hasDocHeader, headerComp
   }
 
   // Booking confirm letter v4 emoji → v3 → v2 → v1 → phone-only / visit confirmed
-  if (/^svc_booking_confirmed_letter_(ero|hro)(_v4|_v3|_v2)?$/i.test(primaryName)) {
+  if (/^svc_booking_confirmed_letter_tfo(_v4)?$/i.test(primaryName)) {
+    // Trust Flow confirmation is one variable (booking number). Skip 3-param letters.
+  } else if (/^svc_booking_confirmed_letter_(ero|hro)(_v4|_v3|_v2)?$/i.test(primaryName)) {
     const suffix = /_hro/.test(primaryName) ? 'hro' : 'ero';
     if (/_v4$/i.test(primaryName)) {
       push(`svc_booking_confirmed_letter_${suffix}_v3`, bodyParams.slice(0, 3).map(String));
@@ -775,7 +780,8 @@ function buildFallbackAttempts(primaryName, bodyParams, hasDocHeader, headerComp
     !isDocumentFamily &&
     !/balance_due|payment_overdue|payment_refused|svc_balance_due|svc_payment_received|job_assigned_tech|job_unassigned_tech|tech_customer_photo/i.test(
       primaryName
-    )
+    ) &&
+    !/^svc_booking_confirmed_letter_tfo/i.test(primaryName)
   ) {
     push(SMOKE, [name]);
   }

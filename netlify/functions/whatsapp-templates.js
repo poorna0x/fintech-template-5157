@@ -174,6 +174,11 @@ const RECOMMENDED = [
     hint: 'Booking confirmed letter Eleven RO v4',
   },
   {
+    name: 'svc_booking_confirmed_letter_tfo_v4',
+    language: 'en',
+    hint: 'Booking confirmed Trust Flow ({{1}} booking number)',
+  },
+  {
     name: 'svc_amc_expiry_notice',
     language: 'en',
     hint: 'AMC expiry (replaces marketing amc_renewal)',

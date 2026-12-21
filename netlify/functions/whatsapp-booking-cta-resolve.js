@@ -3,7 +3,10 @@
  */
 
 function brandSuffix(brand) {
-  return String(brand || '').toLowerCase() === 'elevenro' ? 'ero' : 'hro';
+  const key = String(brand || '').toLowerCase();
+  if (key === 'elevenro') return 'ero';
+  if (key === 'trustflow') return 'tfo';
+  return 'hro';
 }
 
 const { whatsappGreetingName } = require('./whatsapp-greeting-name');
@@ -15,6 +18,7 @@ function cleanName(name) {
 function resolveBrandFromBookingSource(source, domain) {
   const raw = String(source || domain || '').toLowerCase();
   if (raw.includes('eleven')) return 'elevenro';
+  if (raw.includes('trust')) return 'trustflow';
   if (raw.includes('hydrogen')) return 'hydrogenro';
   return 'hydrogenro';
 }
@@ -39,6 +43,13 @@ function resolveBookingCta(kind, brand, ...paramArgs) {
   const templateName = bookingCtaTemplateName(kind, brand);
 
   if (kind === 'booking_confirmed') {
+    if (brandSuffix(brand) === 'tfo') {
+      return {
+        name: templateName,
+        language: 'en',
+        bodyParams: [String(paramArgs[1] || '').trim() || 'your booking'],
+      };
+    }
     return {
       name: templateName,
       language: 'en',

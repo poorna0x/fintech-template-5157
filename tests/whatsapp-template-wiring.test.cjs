@@ -150,6 +150,35 @@ function testKnownClosedWindowSkipsFreeForm() {
   }
 }
 
+function testTrustFlowBookingConfirmedUsesTfoTemplate() {
+  const {
+    resolveBrandFromBookingSource,
+    resolveBookingCta,
+  } = require('../netlify/functions/whatsapp-booking-cta-resolve');
+  const brand = resolveBrandFromBookingSource('trustflow', 'trustflow.company');
+  const tpl = resolveBookingCta(
+    'booking_confirmed',
+    brand,
+    'Rahul',
+    'RO-2026-436920',
+    'Tue 22 Dec'
+  );
+  assert.equal(brand, 'trustflow');
+  assert.equal(tpl.name, 'svc_booking_confirmed_letter_tfo_v4');
+  assert.deepEqual(tpl.bodyParams, ['RO-2026-436920']);
+
+  const attempts = buildFallbackAttempts(
+    'svc_booking_confirmed_letter_tfo_v4',
+    ['RO-2026-436920'],
+    false
+  );
+  assert.equal(
+    attempts.some((attempt) => /_hro_|_ero_|svc_visit_confirmed|svc_smoke_update/.test(attempt.name)),
+    false,
+    'Trust Flow confirmation must not fall back to Hydrogen RO / Eleven RO copy'
+  );
+}
+
 function testMissedCallV5FallsBackToV4WithNameOnly() {
   const attempts = buildFallbackAttempts(
     'missed_call_callback_ero_cta_v5',
@@ -170,4 +199,5 @@ testLocationFallbackParameterCounts();
 testUtilityAliasesResolveToCurrentVersions();
 testLatestCtasRemainVisible();
 testKnownClosedWindowSkipsFreeForm();
+testTrustFlowBookingConfirmedUsesTfoTemplate();
 console.log('whatsapp-template-wiring.test.cjs: all checks passed');
