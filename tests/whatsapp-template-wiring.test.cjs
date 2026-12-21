@@ -172,11 +172,20 @@ function testTrustFlowBookingConfirmedUsesTfoTemplate() {
     ['RO-2026-436920'],
     false
   );
+  assert.deepEqual(attempts, [], 'Trust Flow confirmation must not fall back to any other template');
   assert.equal(
-    attempts.some((attempt) => /_hro_|_ero_|svc_visit_confirmed|svc_smoke_update/.test(attempt.name)),
-    false,
-    'Trust Flow confirmation must not fall back to Hydrogen RO / Eleven RO copy'
+    require('../netlify/functions/whatsapp-cold-fallback').isUnsafeColdFallback(
+      'svc_booking_confirmed_letter_tfo_v4',
+      'svc_booking_confirmed_letter_hro_v4'
+    ),
+    true
   );
+
+  const helperSource = require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '../netlify/functions/booking-confirmation-whatsapp-helper.js'),
+    'utf8'
+  );
+  assert.match(helperSource, /enableFallback:\s*brand !== 'trustflow'/);
 }
 
 function testMissedCallV5FallsBackToV4WithNameOnly() {

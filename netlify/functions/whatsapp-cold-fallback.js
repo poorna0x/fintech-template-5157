@@ -141,9 +141,8 @@ function isUnsafeColdFallback(primaryName, fallbackName) {
   }
   if (primaryBooking) {
     if (fbPayment || fbJobDone || fbDoc) return true;
-    // Trust Flow confirmation must stay on Trust Flow copy.
-    if (/_tfo/i.test(primary) && /_hro|_ero/i.test(fb)) return true;
-    if (/_tfo/i.test(primary) && fbSmoke) return true;
+    // Trust Flow confirmation uses the Trust Flow template only — no fallback.
+    if (/svc_booking_confirmed_letter_tfo/i.test(primary) && fb && fb !== primary) return true;
     return false;
   }
   if (primaryServiceDue) {
@@ -160,6 +159,11 @@ function buildFallbackAttempts(primaryName, bodyParams, hasDocHeader, headerComp
   const name = customerNameFrom(bodyParams);
   const attempts = [];
   const seen = new Set([primaryName]);
+
+  // Trust Flow booking confirmation is sent as-is. Do not retry other brands or older letters.
+  if (/^svc_booking_confirmed_letter_tfo/i.test(primaryName)) {
+    return attempts;
+  }
 
   const push = (tplName, params, headerComponents = []) => {
     const resolved = resolveWaTemplateName(tplName);
@@ -814,6 +818,9 @@ async function sendTemplateWithColdFallbacks({
   const headers = Array.isArray(headerComponents) ? headerComponents : [];
   const urlButtons = Array.isArray(buttonUrlParams) ? buttonUrlParams : [];
   templateName = resolveWaTemplateName(templateName);
+  if (/^svc_booking_confirmed_letter_tfo/i.test(templateName)) {
+    enableFallback = false;
+  }
   const blockedPrimary = isBlockedMarketingTemplateName(templateName);
   let result = blockedPrimary
     ? {

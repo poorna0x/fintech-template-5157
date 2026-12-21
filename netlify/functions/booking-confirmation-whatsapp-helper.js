@@ -116,7 +116,8 @@ async function maybeSendOnlineBookingConfirmationWhatsApp(db, opts) {
       languageCode: tpl.language,
       bodyParams: tpl.bodyParams,
       headerComponents: [],
-      enableFallback: true,
+      // Trust Flow confirmation stays on the Trust Flow template only.
+      enableFallback: brand !== 'trustflow',
     });
 
     const usedName = sendResult.templateName || tpl.name;
