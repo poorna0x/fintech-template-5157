@@ -47,6 +47,7 @@ import {
   jobChangeAffectsLastService,
   queueSyncCustomerLastServiceDate,
 } from './customerLastService';
+import { buildCustomerAmcIndicatorMaps } from './customerAmcIndicator';
 
 export { supabaseAuthClient as supabase };
 export { generateJobNumber } from './jobNumber';
@@ -792,6 +793,14 @@ function isCallingRpcNotFoundError(error: unknown): boolean {
   return msg.includes('Could not find the function') || msg.includes('does not exist');
 }
 
+/** Missing get_calling_page only. A SQL error inside the function must not load every customer. */
+function isCallingPageRpcMissing(error: unknown): boolean {
+  const e = error as { code?: string; message?: string };
+  if (e?.code === 'PGRST202') return true;
+  const msg = typeof e?.message === 'string' ? e.message : '';
+  return msg.includes('Could not find the function') || /function public\.get_calling_page/i.test(msg);
+}
+
 function isSentEmailLogsRpcNotFoundError(error: unknown): boolean {
   return isCallingRpcNotFoundError(error);
 }
@@ -881,6 +890,59 @@ type CallHistoryContactSummary = {
   lastNotes?: string | null;
 };
 
+type CallingWhatsAppTouch = { contacted_at: string; status: string };
+
+function callingPhoneLast10(value?: string | null): string {
+  const digits = String(value || '').replace(/\D/g, '');
+  return digits.length >= 10 ? digits.slice(-10) : '';
+}
+
+function callingTodayYmd(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function laterCallingWhatsApp(
+  a?: CallingWhatsAppTouch | null,
+  b?: CallingWhatsAppTouch | null
+): CallingWhatsAppTouch | null {
+  if (!a) return b ?? null;
+  if (!b) return a;
+  return new Date(b.contacted_at).getTime() > new Date(a.contacted_at).getTime() ? b : a;
+}
+
+function cloudWhatsAppCallingStatus(status?: string | null): string {
+  const normalized = String(status || '').toLowerCase();
+  if (normalized === 'failed' || normalized === 'undelivered' || normalized === 'not_delivered') {
+    return 'FAILED';
+  }
+  return 'COMPLETED';
+}
+
+function cloudWhatsAppCountsAsSent(status?: string | null): boolean {
+  return cloudWhatsAppCallingStatus(status) !== 'FAILED';
+}
+
+async function fetchCallingPageRows<T>(
+  load: (from: number, to: number) => Promise<{ data: T[] | null; error: unknown }>
+): Promise<T[] | null> {
+  const rows: T[] = [];
+  let from = 0;
+  for (;;) {
+    const to = from + ANALYTICS_FETCH_PAGE_SIZE - 1;
+    const { data, error } = await load(from, to);
+    if (error) return null;
+    const batch = data ?? [];
+    rows.push(...batch);
+    if (batch.length < ANALYTICS_FETCH_PAGE_SIZE) break;
+    from += ANALYTICS_FETCH_PAGE_SIZE;
+  }
+  return rows;
+}
+
 async function enrichCallingPageRowsWithContactMeta(
   rows: CallingPageRpcRow[]
 ): Promise<CallingPageRpcRow[]> {
@@ -889,15 +951,66 @@ async function enrichCallingPageRowsWithContactMeta(
   const ids = rows.map((r) => r.id);
   const summary: Record<string, CallHistoryContactSummary> = {};
   const CHUNK = 80;
+  const phoneToCustomerIds = new Map<string, string[]>();
+  for (const row of rows) {
+    for (const phone of [row.phone, row.alternate_phone]) {
+      const last10 = callingPhoneLast10(phone);
+      if (!last10) continue;
+      const list = phoneToCustomerIds.get(last10) || [];
+      if (!list.includes(row.id)) list.push(row.id);
+      phoneToCustomerIds.set(last10, list);
+    }
+  }
 
   for (let i = 0; i < ids.length; i += CHUNK) {
     const chunk = ids.slice(i, i + CHUNK);
-    const { data, error } = await supabase
-      .from('call_history')
-      .select('customer_id, contacted_at, status, contact_type, notes')
-      .in('customer_id', chunk)
-      .order('contacted_at', { ascending: false })
-      .limit(400);
+    const chunkPhones = [
+      ...new Set(
+        rows
+          .filter((row) => chunk.includes(row.id))
+          .flatMap((row) => [callingPhoneLast10(row.phone), callingPhoneLast10(row.alternate_phone)])
+          .filter(Boolean)
+          .map((last10) => `91${last10}`)
+      ),
+    ];
+    const [{ data, error }, cloudById, cloudByPhone] = await Promise.all([
+      supabase
+        .from('call_history')
+        .select('customer_id, contacted_at, status, contact_type, notes')
+        .in('customer_id', chunk)
+        .order('contacted_at', { ascending: false })
+        .limit(400),
+      fetchCallingPageRows<{
+        customer_id: string | null;
+        phone_e164: string | null;
+        created_at: string;
+        status: string | null;
+      }>((from, to) =>
+        supabase
+          .from('whatsapp_messages')
+          .select('customer_id, phone_e164, created_at, status')
+          .eq('direction', 'outbound')
+          .in('customer_id', chunk)
+          .order('created_at', { ascending: false })
+          .range(from, to)
+      ),
+      chunkPhones.length
+        ? fetchCallingPageRows<{
+            customer_id: string | null;
+            phone_e164: string | null;
+            created_at: string;
+            status: string | null;
+          }>((from, to) =>
+            supabase
+              .from('whatsapp_messages')
+              .select('customer_id, phone_e164, created_at, status')
+              .eq('direction', 'outbound')
+              .in('phone_e164', chunkPhones)
+              .order('created_at', { ascending: false })
+              .range(from, to)
+          )
+        : Promise.resolve([]),
+    ]);
 
     if (error) return rows;
 
@@ -922,23 +1035,45 @@ async function enrichCallingPageRowsWithContactMeta(
         entry.lastWhatsApp = { contacted_at: typed.contacted_at, status: typed.status };
       }
     }
+
+    const cloudRows = [...(cloudById || []), ...(cloudByPhone || [])];
+    for (const cloud of cloudRows) {
+      if (!cloudWhatsAppCountsAsSent(cloud.status)) continue;
+      const touch: CallingWhatsAppTouch = {
+        contacted_at: cloud.created_at,
+        status: cloudWhatsAppCallingStatus(cloud.status),
+      };
+      const matched = new Set<string>();
+      if (cloud.customer_id && chunk.includes(cloud.customer_id)) matched.add(cloud.customer_id);
+      const last10 = callingPhoneLast10(cloud.phone_e164);
+      for (const cid of phoneToCustomerIds.get(last10) || []) {
+        if (chunk.includes(cid)) matched.add(cid);
+      }
+      for (const cid of matched) {
+        if (!summary[cid]) summary[cid] = {};
+        summary[cid].lastWhatsApp = laterCallingWhatsApp(summary[cid].lastWhatsApp, touch) ?? touch;
+      }
+    }
   }
 
   const now = Date.now();
   return rows.map((row) => {
     const meta = summary[row.id];
     const lastContactedAt = meta?.lastCall?.contacted_at ?? row.last_contacted_at ?? null;
-    const lastWhatsappAt = meta?.lastWhatsApp?.contacted_at ?? row.last_whatsapp_at ?? null;
+    const rowWhatsApp =
+      row.last_whatsapp_at != null
+        ? { contacted_at: row.last_whatsapp_at, status: row.last_whatsapp_status || 'COMPLETED' }
+        : null;
+    const lastWhatsApp = laterCallingWhatsApp(meta?.lastWhatsApp, rowWhatsApp);
+    const lastWhatsappAt = lastWhatsApp?.contacted_at ?? null;
     const daysSinceContact =
-      row.days_since_contact ??
-      (lastContactedAt != null
+      lastContactedAt != null
         ? Math.floor((now - new Date(lastContactedAt).getTime()) / (1000 * 60 * 60 * 24))
-        : null);
+        : row.days_since_contact ?? null;
     const daysSinceWhatsapp =
-      row.days_since_whatsapp ??
-      (lastWhatsappAt != null
+      lastWhatsappAt != null
         ? Math.floor((now - new Date(lastWhatsappAt).getTime()) / (1000 * 60 * 60 * 24))
-        : null);
+        : null;
 
     const floorDays = (value: number | null | undefined) =>
       value == null || Number.isNaN(Number(value)) ? null : Math.floor(Number(value));
@@ -951,7 +1086,7 @@ async function enrichCallingPageRowsWithContactMeta(
       last_contact_notes:
         meta?.lastNotes ?? meta?.lastCall?.notes ?? row.last_contact_notes ?? null,
       last_whatsapp_at: lastWhatsappAt,
-      last_whatsapp_status: meta?.lastWhatsApp?.status ?? row.last_whatsapp_status ?? null,
+      last_whatsapp_status: lastWhatsApp?.status ?? null,
       days_since_service: floorDays(row.days_since_service),
       days_since_contact: floorDays(daysSinceContact),
       days_since_whatsapp: floorDays(daysSinceWhatsapp),
@@ -996,7 +1131,7 @@ async function getCallingPageFallback(
     notes?: string | null;
   };
 
-  const [jobsRes, contactsRes] = await Promise.all([
+  const [jobsRes, contactsRes, amcRows, cloudRows] = await Promise.all([
     supabase.rpc('get_last_completed_job_per_customer') as Promise<{
       data: JobRow[] | null;
       error: unknown;
@@ -1005,7 +1140,34 @@ async function getCallingPageFallback(
       data: ContactRow[] | null;
       error: unknown;
     }>,
+    fetchCallingPageRows<{ customer_id: string | null; status: string | null; end_date: string | null }>(
+      (from, to) =>
+        supabase
+          .from('amc_contracts')
+          .select('customer_id, status, end_date')
+          .order('end_date', { ascending: false })
+          .range(from, to)
+    ),
+    fetchCallingPageRows<{
+      customer_id: string | null;
+      phone_e164: string | null;
+      created_at: string;
+      status: string | null;
+    }>((from, to) =>
+      supabase
+        .from('whatsapp_messages')
+        .select('customer_id, phone_e164, created_at, status')
+        .eq('direction', 'outbound')
+        .order('created_at', { ascending: false })
+        .range(from, to)
+    ),
   ]);
+
+  if (!amcRows || !cloudRows) return null;
+
+  const activeAmcIds = new Set(
+    Object.keys(buildCustomerAmcIndicatorMaps(amcRows, callingTodayYmd()).active)
+  );
 
   let lastJobsData: JobRow[] | null = jobsRes.data;
   if (jobsRes.error) {
@@ -1073,6 +1235,33 @@ async function getCallingPageFallback(
     }
   });
 
+  const customerIdsByPhone = new Map<string, string[]>();
+  rows.forEach((customer: any) => {
+    if (!customer?.id) return;
+    for (const phone of [customer.phone, customer.alternate_phone]) {
+      const last10 = callingPhoneLast10(phone);
+      if (!last10) continue;
+      const list = customerIdsByPhone.get(last10) || [];
+      if (!list.includes(customer.id)) list.push(customer.id);
+      customerIdsByPhone.set(last10, list);
+    }
+  });
+  (cloudRows || []).forEach((cloud) => {
+    if (!cloudWhatsAppCountsAsSent(cloud.status) || !cloud.created_at) return;
+    const matched = new Set<string>();
+    if (cloud.customer_id) matched.add(cloud.customer_id);
+    for (const cid of customerIdsByPhone.get(callingPhoneLast10(cloud.phone_e164)) || []) {
+      matched.add(cid);
+    }
+    const touch = {
+      contacted_at: cloud.created_at,
+      status: cloudWhatsAppCallingStatus(cloud.status),
+    };
+    matched.forEach((cid) => {
+      lastWhatsAppMap.set(cid, laterCallingWhatsApp(lastWhatsAppMap.get(cid), touch) ?? touch);
+    });
+  });
+
   const now = Date.now();
   const rawSearch = (params.search ?? '').trim();
   const rawSearchDigits = rawSearch.replace(/\D/g, '');
@@ -1133,7 +1322,7 @@ async function getCallingPageFallback(
     };
   });
 
-  let filtered = enriched;
+  let filtered = enriched.filter((customer) => !activeAmcIds.has(customer.id));
 
   if (search) {
     filtered = filtered.filter((customer) => {
@@ -6658,7 +6847,7 @@ export const db = {
         }
         return { data: result, error: null, mode: 'rpc' };
       }
-      if (error && !isCallingRpcNotFoundError(error)) {
+      if (error && !isCallingPageRpcMissing(error)) {
         return { data: null, error, mode: 'rpc' };
       }
 

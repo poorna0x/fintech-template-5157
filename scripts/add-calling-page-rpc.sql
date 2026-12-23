@@ -1,6 +1,9 @@
 -- Server-side Calling page: filter, aggregate stats, and paginate in Postgres.
 -- Returns only one page of slim customer rows (+ total + stats). Run in Supabase SQL editor.
 -- Requires public.is_admin_user() from secure-customers-rls.sql.
+-- Hides customers whose AMC still covers today (Asia/Kolkata).
+-- Last WhatsApp is the later of call_history WHATSAPP and a successful Cloud API
+-- outbound row in whatsapp_messages (matched by customer_id or phone last 10).
 
 DROP FUNCTION IF EXISTS public.get_calling_page(
   integer, integer, text, text, text, text, boolean, integer, text, text
@@ -29,9 +32,6 @@ DECLARE
   off integer;
   recent_days integer;
   search_digits text;
-  total_count integer;
-  over_one_year integer;
-  six_to_twelve integer;
   rows_json jsonb;
 BEGIN
   IF NOT public.is_admin_user() THEN
@@ -64,14 +64,70 @@ BEGIN
     WHERE ch.contact_type = 'CALL'
     ORDER BY ch.customer_id, ch.contacted_at DESC
   ),
-  last_whatsapp AS (
-    SELECT DISTINCT ON (ch.customer_id)
+  call_whatsapp AS (
+    SELECT
       ch.customer_id,
       ch.contacted_at,
       ch.status
     FROM public.call_history ch
     WHERE ch.contact_type = 'WHATSAPP'
-    ORDER BY ch.customer_id, ch.contacted_at DESC
+      AND ch.customer_id IS NOT NULL
+  ),
+  customer_phone10 AS (
+    SELECT
+      c.id AS customer_id,
+      right(regexp_replace(coalesce(c.phone, ''), '\D', '', 'g'), 10) AS phone10
+    FROM public.customers c
+    WHERE length(regexp_replace(coalesce(c.phone, ''), '\D', '', 'g')) >= 10
+    UNION
+    SELECT
+      c.id,
+      right(regexp_replace(coalesce(c.alternate_phone, ''), '\D', '', 'g'), 10)
+    FROM public.customers c
+    WHERE length(regexp_replace(coalesce(c.alternate_phone, ''), '\D', '', 'g')) >= 10
+  ),
+  cloud_whatsapp AS (
+    SELECT
+      m.customer_id,
+      m.created_at AS contacted_at,
+      'COMPLETED'::text AS status
+    FROM public.whatsapp_messages m
+    WHERE m.direction = 'outbound'
+      AND m.customer_id IS NOT NULL
+      AND lower(coalesce(m.status, '')) NOT IN ('failed', 'undelivered', 'not_delivered')
+    UNION ALL
+    SELECT
+      cp.customer_id,
+      m.created_at,
+      'COMPLETED'::text
+    FROM public.whatsapp_messages m
+    JOIN customer_phone10 cp
+      ON cp.phone10 = right(regexp_replace(coalesce(m.phone_e164, ''), '\D', '', 'g'), 10)
+    WHERE m.direction = 'outbound'
+      AND length(right(regexp_replace(coalesce(m.phone_e164, ''), '\D', '', 'g'), 10)) = 10
+      AND lower(coalesce(m.status, '')) NOT IN ('failed', 'undelivered', 'not_delivered')
+  ),
+  last_whatsapp AS (
+    SELECT DISTINCT ON (w.customer_id)
+      w.customer_id,
+      w.contacted_at,
+      w.status
+    FROM (
+      SELECT customer_id, contacted_at, status FROM call_whatsapp
+      UNION ALL
+      SELECT customer_id, contacted_at, status FROM cloud_whatsapp
+    ) w
+    ORDER BY w.customer_id, w.contacted_at DESC
+  ),
+  active_amc AS (
+    SELECT DISTINCT a.customer_id
+    FROM public.amc_contracts a
+    WHERE a.customer_id IS NOT NULL
+      AND upper(coalesce(a.status, '')) NOT IN ('CANCELLED', 'EXPIRED', 'RENEWED')
+      AND (
+        a.end_date IS NULL
+        OR a.end_date::date >= ((now() AT TIME ZONE 'Asia/Kolkata')::date)
+      )
   ),
   enriched AS (
     SELECT
@@ -116,6 +172,9 @@ BEGIN
     LEFT JOIN last_jobs lj ON lj.customer_id = c.id
     LEFT JOIN last_contacts lc ON lc.customer_id = c.id
     LEFT JOIN last_whatsapp lw ON lw.customer_id = c.id
+    WHERE NOT EXISTS (
+      SELECT 1 FROM active_amc amc WHERE amc.customer_id = c.id
+    )
   ),
   filtered AS (
     SELECT e.*
@@ -189,14 +248,8 @@ BEGIN
         WHERE days_since_service >= 180 AND days_since_service < 365
       )::integer AS six_to_twelve
     FROM filtered
-  )
-  SELECT s.total, s.over_one_year, s.six_to_twelve
-  INTO total_count, over_one_year, six_to_twelve
-  FROM stats s;
-
-  SELECT COALESCE(jsonb_agg(row_to_json(p) ORDER BY p.sort_days DESC), '[]'::jsonb)
-  INTO rows_json
-  FROM (
+  ),
+  page AS (
     SELECT
       f.id,
       f.customer_id,
@@ -227,17 +280,23 @@ BEGIN
     FROM filtered f
     ORDER BY COALESCE(f.days_since_service, -1) DESC, f.full_name ASC
     LIMIT lim OFFSET off
-  ) p;
-
-  RETURN jsonb_build_object(
-    'total', total_count,
+  )
+  SELECT jsonb_build_object(
+    'total', s.total,
     'stats', jsonb_build_object(
-      'over_one_year', over_one_year,
-      'six_to_twelve', six_to_twelve
+      'over_one_year', s.over_one_year,
+      'six_to_twelve', s.six_to_twelve
     ),
-    'rows', rows_json,
+    'rows', COALESCE((
+      SELECT jsonb_agg(row_to_json(p) ORDER BY p.sort_days DESC, p.full_name ASC)
+      FROM page p
+    ), '[]'::jsonb),
     'server_paginated', true
-  );
+  )
+  INTO rows_json
+  FROM stats s;
+
+  RETURN rows_json;
 END;
 $$;
 

@@ -139,8 +139,15 @@ function normalizeCallHistoryStatus(status: string): string {
   switch (status) {
     case 'ANSWERED':
     case 'DELIVERED':
+    case 'SENT':
+    case 'READ':
+    case 'sent':
+    case 'delivered':
+    case 'read':
       return 'COMPLETED';
     case 'NOT_DELIVERED':
+    case 'failed':
+    case 'undelivered':
       return 'FAILED';
     default:
       return status;
