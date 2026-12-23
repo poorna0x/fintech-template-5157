@@ -896,26 +896,6 @@ const AdvancedCustomerSearchDialog: React.FC<AdvancedCustomerSearchDialogProps> 
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className="flex h-[100dvh] max-h-[100dvh] w-full max-w-[100vw] flex-col gap-0 overflow-hidden rounded-none p-0 sm:h-[min(92dvh,820px)] sm:max-h-[92dvh] sm:w-[min(96vw,40rem)] sm:max-w-[40rem] sm:rounded-xl"
-        onPointerDownOutside={(e) => {
-          const t = e.target as HTMLElement | null;
-          if (
-            t?.closest?.(
-              '[data-radix-select-viewport], [role="listbox"], [role="option"], [data-radix-popper-content-wrapper], [data-radix-popover-content]'
-            )
-          ) {
-            e.preventDefault();
-          }
-        }}
-        onInteractOutside={(e) => {
-          const t = e.target as HTMLElement | null;
-          if (
-            t?.closest?.(
-              '[data-radix-select-viewport], [role="listbox"], [role="option"], [data-radix-popper-content-wrapper], [data-radix-popover-content]'
-            )
-          ) {
-            e.preventDefault();
-          }
-        }}
       >
         <DialogHeader className="shrink-0 space-y-1 border-b px-4 pb-3 pr-14 pt-[max(0.85rem,env(safe-area-inset-top))] text-left sm:px-5 sm:pt-4">
           <DialogTitle className="text-lg font-semibold tracking-tight">Find customers</DialogTitle>

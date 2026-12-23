@@ -45,12 +45,12 @@ const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
     hideCloseButton?: boolean;
-    /** When false, only explicit close (X) dismisses — not outside click or Escape */
+    /** When false, only explicit close (X) dismisses — not outside click or Escape. Default false. */
     dismissible?: boolean;
     /** Extra classes for the backdrop overlay (e.g. raise z-index over nested dialogs). */
     overlayClassName?: string;
   }
->(({ className, children, hideCloseButton, dismissible = true, overlayClassName, onInteractOutside, onPointerDownOutside, onFocusOutside, onEscapeKeyDown, ...props }, ref) => (
+>(({ className, children, hideCloseButton, dismissible = false, overlayClassName, onInteractOutside, onPointerDownOutside, onFocusOutside, onEscapeKeyDown, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay className={overlayClassName} />
     <DialogPrimitive.Content
