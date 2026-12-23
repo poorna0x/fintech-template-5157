@@ -27,7 +27,10 @@ const { handleUnsolicitedInboundMedia } = require('./whatsapp-unsolicited-media'
 const { handlePayQrWatchInbound } = require('./whatsapp-pay-qr-helper');
 const { handlePdfAuthenticityOtpInbound } = require('./whatsapp-pdf-authenticity-otp');
 const { handleDocumentAcceptInbound } = require('./document-accept-inbound');
-const { handleServiceReminderBookNow } = require('./whatsapp-service-reminder-book');
+const {
+  handleServiceReminderBookNow,
+  shouldSkipAdminAlertForServiceReminderBook,
+} = require('./whatsapp-service-reminder-book');
 const { handleDocumentShareDelivery } = require('./document-share-delivery');
 
 function readRawBody(event) {
@@ -78,8 +81,15 @@ async function persistInboundMessages(db, accessToken, phoneNumberId, value, sum
     } catch {
       priorBotState = null;
     }
+    let skipReminderBookAlert = false;
+    try {
+      skipReminderBookAlert = await shouldSkipAdminAlertForServiceReminderBook(db, msg);
+    } catch {
+      skipReminderBookAlert = false;
+    }
     const skipBotFlowAlert =
-      bookingBotOn && shouldSuppressAdminInboundAlert(msg, priorBotState);
+      skipReminderBookAlert ||
+      (bookingBotOn && shouldSuppressAdminInboundAlert(msg, priorBotState));
 
     await insertWhatsAppMessage(db, {
       wa_message_id: msg.id || null,
@@ -219,7 +229,11 @@ async function persistInboundMessages(db, accessToken, phoneNumberId, value, sum
       }
     }
 
-    const skipAdminPush = authenticityOtpHandled || skipBotFlowAlert || msgType === 'reaction';
+    const skipAdminPush =
+      authenticityOtpHandled ||
+      skipBotFlowAlert ||
+      serviceReminderBookHandled ||
+      msgType === 'reaction';
     if (!skipAdminPush) {
       const { pushWhatsAppInboundToAdmins } = require('./admin-whatsapp-inbound-push');
       try {

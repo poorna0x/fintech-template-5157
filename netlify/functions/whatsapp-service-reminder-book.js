@@ -295,25 +295,14 @@ async function createReminderJob(db, { phone, customer, dateIso }) {
   return { ok: true, job: saved, reused: false };
 }
 
-async function notifyAdmins(db, customer, phone, job, dateIso) {
-  try {
-    const { sendBookingAdminNotification, pushBookingToAdmins } = require('./booking-notify');
-    const details = {
-      customerName: customer.full_name || 'Customer',
-      phone: phone10(phone),
-      serviceType: customer.service_type || 'RO',
-      serviceSubType: 'Service',
-      scheduledDate: dateIso,
-      scheduledTimeSlot: 'MORNING',
-      jobNumber: job.job_number,
-      source: 'whatsapp',
-      brandSource: 'hydrogenro',
-    };
-    await pushBookingToAdmins(db, details);
-    await sendBookingAdminNotification(details);
-  } catch (err) {
-    console.warn('[whatsapp-service-reminder-book] admin notify skipped', err?.message || err);
-  }
+/** True when this inbound Book now belongs to our water-filter reminder. */
+async function shouldSkipAdminAlertForServiceReminderBook(db, msg) {
+  if (!db || !msg) return false;
+  const reply = extractInteractiveReply(msg);
+  if (!isBookNowReply(reply)) return false;
+  const phone = normalizePhoneE164(msg.from);
+  if (!phone) return false;
+  return recentReminderSent(db, phone);
 }
 
 /**
@@ -376,15 +365,12 @@ async function handleServiceReminderBookNow(ctx) {
     text: lines.join('\n'),
   });
 
-  if (!created.reused) {
-    await notifyAdmins(db, customer, phone, created.job || { job_number: jobNumber }, dateIso);
-  }
-
   return { handled: true, jobNumber };
 }
 
 module.exports = {
   handleServiceReminderBookNow,
+  shouldSkipAdminAlertForServiceReminderBook,
   isBookNowReply,
   isServiceReminderBody,
   extractInteractiveReply,
