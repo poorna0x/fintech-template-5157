@@ -636,8 +636,8 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
   const [listRange, setListRange] = useState<WhatsAppInboxListRange>(() =>
     loadWhatsAppInboxListRange()
   );
-  /** Filter messages inside the open chat by local calendar day (`all` = full loaded thread). */
-  const [threadDayFilter, setThreadDayFilter] = useState<'all' | string>(() => localDayKey());
+  /** Open chats show today first; scrolling up reveals older messages. */
+  const [threadShowOlder, setThreadShowOlder] = useState(false);
   const [customRangeOpen, setCustomRangeOpen] = useState(false);
   const [customRangeDate, setCustomRangeDate] = useState(() => {
     const d = new Date();
@@ -850,6 +850,8 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
   threadLoadingOlderRef.current = threadLoadingOlder;
   const threadHasMoreOlderRef = useRef(threadHasMoreOlder);
   threadHasMoreOlderRef.current = threadHasMoreOlder;
+  const threadShowOlderRef = useRef(threadShowOlder);
+  threadShowOlderRef.current = threadShowOlder;
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const attachFileRef = useRef(attachFile);
@@ -1096,7 +1098,8 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
   /** Opening/Downloading toasts — dismiss on leave so Home never keeps a stuck “Opening…”. */
   const mediaActionToastIdsRef = useRef<Set<string | number>>(new Set());
   const loadThreadSeqRef = useRef(0);
-  const drainOlderMessagesRef = useRef<() => Promise<void>>(async () => {});
+  const ensureTodayMessagesRef = useRef<() => Promise<void>>(async () => {});
+  const revealOlderHistoryRef = useRef<() => Promise<void>>(async () => {});
 
   useEffect(() => {
     return () => {
@@ -1113,6 +1116,7 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
     const cacheFresh = isWhatsAppThreadCacheFresh(cached);
     // Soft refresh must not wipe newer optimistic/realtime messages with stale cache.
     if (cached?.messages?.length && !opts?.force && !opts?.soft) {
+      threadMessagesRef.current = cached.messages;
       setThreadMessages(cached.messages);
       setThreadHasMoreOlder(Boolean(cached.hasMoreOlder));
       setThreadLoading(false);
@@ -1169,6 +1173,7 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
         pageHasMore ||
         (Boolean(opts?.soft) && threadHasMoreOlderRef.current && next.length > rows.length);
       threadHasMoreOlderRef.current = hasMore;
+      threadMessagesRef.current = next;
       setThreadMessages(next);
       setThreadHasMoreOlder(hasMore);
       writeWhatsAppThreadMessagesCache(phoneDigits, next, hasMore);
@@ -1185,8 +1190,8 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
           return updated;
         });
       }
-      if (hasMore && seq === loadThreadSeqRef.current) {
-        void drainOlderMessagesRef.current();
+      if (seq === loadThreadSeqRef.current) {
+        void ensureTodayMessagesRef.current();
       }
     } finally {
       if (seq === loadThreadSeqRef.current && !opts?.soft) setThreadLoading(false);
@@ -1248,6 +1253,7 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
         threadHasMoreOlderRef.current = pageHasMore;
         setThreadHasMoreOlder(pageHasMore);
       }
+      threadMessagesRef.current = merged;
       setThreadMessages(merged);
       writeWhatsAppThreadMessagesCache(phone, merged, threadHasMoreOlderRef.current);
       requestAnimationFrame(() => {
@@ -1268,26 +1274,46 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
   const loadOlderMessagesRef = useRef(loadOlderMessages);
   loadOlderMessagesRef.current = loadOlderMessages;
 
-  /** After open: page through older history so date filters see the full thread. */
-  const drainOlderMessages = useCallback(async () => {
+  /** Keep paging only until today's messages are complete. Older history waits for scroll-up. */
+  const ensureTodayMessagesLoaded = useCallback(async () => {
     const phoneAtStart = toWhatsAppPhoneDigits(selectedPhoneRef.current);
     if (!phoneAtStart) return;
+    const today = localDayKey();
     let pages = 0;
     while (
-      pages < 20 &&
+      pages < 12 &&
       threadHasMoreOlderRef.current &&
       threadMessagesRef.current.length < WHATSAPP_THREAD_LIMIT &&
       toWhatsAppPhoneDigits(selectedPhoneRef.current) === phoneAtStart
     ) {
+      const oldest = threadMessagesRef.current[0];
+      if (!oldest?.created_at || !isLocalDayKey(oldest.created_at, today)) break;
       pages += 1;
       const before = threadMessagesRef.current.length;
       await loadOlderMessagesRef.current({ keepBottom: true });
       if (threadMessagesRef.current.length <= before) break;
-      // Yield so React can paint and Realtime can land.
       await new Promise((r) => window.setTimeout(r, 0));
     }
   }, []);
-  drainOlderMessagesRef.current = drainOlderMessages;
+  ensureTodayMessagesRef.current = ensureTodayMessagesLoaded;
+
+  const revealOlderHistory = useCallback(async () => {
+    if (!selectedPhoneRef.current) return;
+    const alreadyShowingOlder = threadShowOlderRef.current;
+    if (!alreadyShowingOlder) {
+      threadShowOlderRef.current = true;
+      setThreadShowOlder(true);
+    }
+    const today = localDayKey();
+    const hasHiddenOlder = threadMessagesRef.current.some(
+      (m) => !isLocalDayKey(m.created_at, today)
+    );
+    if (!alreadyShowingOlder && hasHiddenOlder) return;
+    if (threadHasMoreOlderRef.current) {
+      await loadOlderMessagesRef.current();
+    }
+  }, []);
+  revealOlderHistoryRef.current = revealOlderHistory;
 
   const resolveMediaHref = useCallback(async (
     row: WhatsAppMessageRow,
@@ -1717,8 +1743,9 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
   }, [loadInbox]);
 
   useEffect(() => {
-    // Default each opened chat to Today; tap the active day chip again for full history.
-    setThreadDayFilter(localDayKey());
+    // Default each opened chat to today; older messages load when the user scrolls up.
+    setThreadShowOlder(false);
+    threadShowOlderRef.current = false;
     if (!selectedPhone) {
       setThreadMessages([]);
       setThreadHasMoreOlder(false);
@@ -1730,14 +1757,16 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
     const cached = peekWhatsAppThreadMessagesCache(phoneDigits);
     if (cached?.messages?.length) {
       // Paint this phone's cache only — never leave the previous chat painted.
+      threadMessagesRef.current = cached.messages;
       setThreadMessages(cached.messages);
       setThreadHasMoreOlder(Boolean(cached.hasMoreOlder));
       setThreadLoading(false);
-      if (cached.hasMoreOlder) void drainOlderMessagesRef.current();
+      void ensureTodayMessagesRef.current();
       void loadThread(phoneDigits, { soft: true });
       return;
     }
     setThreadHasMoreOlder(false);
+    threadMessagesRef.current = [];
     setThreadMessages([]);
     void loadThread(phoneDigits, { force: true });
   }, [selectedPhone, loadThread]);
@@ -1768,7 +1797,8 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
       (entries) => {
         if (!entries.some((e) => e.isIntersecting)) return;
         if (threadLoadingOlderRef.current) return;
-        // Short threads still need older pages (date chips / full history).
+        // Today-only view waits for an explicit scroll or tap before loading older history.
+        if (!threadShowOlderRef.current) return;
         void loadOlderMessagesRef.current({
           keepBottom: stickToBottomRef.current,
         });
@@ -1785,8 +1815,8 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
     const near = isNearBottom(el);
     stickToBottomRef.current = near;
     setShowJumpToLatest(!near && el.scrollHeight > el.clientHeight + 40);
-    if (el.scrollTop < 96 && el.scrollHeight > el.clientHeight + 24) {
-      void loadOlderMessagesRef.current();
+    if (el.scrollTop < 96) {
+      void revealOlderHistoryRef.current();
     }
   }, [isNearBottom]);
 
@@ -1965,22 +1995,16 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
     return threads;
   }, [threads, searchThreads, appliedSearch]);
 
-  const threadDayOptions = useMemo(() => {
-    const keys = new Set<string>();
-    for (const m of threadMessages) {
-      const t = new Date(m.created_at).getTime();
-      if (!Number.isFinite(t)) continue;
-      keys.add(localDayKey(new Date(t)));
-    }
-    // Keep the active filter chip visible even when that day has no rows yet.
-    if (threadDayFilter !== 'all') keys.add(threadDayFilter);
-    return [...keys].sort((a, b) => b.localeCompare(a));
-  }, [threadMessages, threadDayFilter]);
+  const todayKey = localDayKey();
+  const hasOlderThreadHistory = useMemo(() => {
+    if (threadHasMoreOlder) return true;
+    return threadMessages.some((m) => !isLocalDayKey(m.created_at, todayKey));
+  }, [threadHasMoreOlder, threadMessages, todayKey]);
 
   const visibleThreadMessages = useMemo(() => {
-    if (threadDayFilter === 'all') return threadMessages;
-    return threadMessages.filter((m) => isLocalDayKey(m.created_at, threadDayFilter));
-  }, [threadMessages, threadDayFilter]);
+    if (threadShowOlder) return threadMessages;
+    return threadMessages.filter((m) => isLocalDayKey(m.created_at, todayKey));
+  }, [threadMessages, threadShowOlder, todayKey]);
 
   const listBusy = loading || searchLoading;
   const listRangeSubtitle = inboxListRangeLabel(listRange);
@@ -3264,37 +3288,16 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
                 </DropdownMenu>
               </div>
 
-              {threadDayOptions.length > 1 || threadDayFilter !== 'all' ? (
-                <div className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-white/5 bg-[#0b141a] px-3 py-1.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                  {threadDayOptions.slice(0, 8).map((day) => {
-                    const active = threadDayFilter === day;
-                    const label = formatDaySeparator(`${day}T12:00:00`);
-                    return (
-                      <button
-                        key={day}
-                        type="button"
-                        className={cn(
-                          'shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition',
-                          active
-                            ? 'bg-[#00a884] text-[#111b21]'
-                            : 'bg-[#202c33] text-[#8696a0] hover:bg-[#2a3942] hover:text-[#e9edef]'
-                        )}
-                        onClick={() =>
-                          setThreadDayFilter((prev) => (prev === day ? 'all' : day))
-                        }
-                      >
-                        {label || day}
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : null}
-
               <div className="relative min-h-0 flex-1">
                 {/* Mobile: WhatsApp dark wallpaper · Desktop: light wash */}
                 <div
                   ref={messagesScrollRef}
                   onScroll={onMessagesScroll}
+                  onWheel={(e) => {
+                    if (e.deltaY < 0 && (messagesScrollRef.current?.scrollTop ?? 0) <= 0) {
+                      void revealOlderHistoryRef.current();
+                    }
+                  }}
                   className="absolute inset-0 overflow-y-auto overscroll-contain px-3 py-3 sm:px-8 md:px-12"
                   style={CHAT_THREAD_BG_DARK}
                 >
@@ -3309,22 +3312,40 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
                     No messages in this chat
                   </p>
                 ) : visibleThreadMessages.length === 0 ? (
-                  <p className="py-10 text-center text-sm text-[#667781]">
-                    No messages on this day — tap the day chip again to clear, or scroll up to load older
-                  </p>
+                  <div className="py-10 text-center text-sm text-[#667781]">
+                    <p>No messages today</p>
+                    {hasOlderThreadHistory ? (
+                      <button
+                        type="button"
+                        className="mt-3 cursor-pointer text-[12px] font-medium text-[#00a884]"
+                        onClick={() => void revealOlderHistoryRef.current()}
+                      >
+                        {threadLoadingOlder ? 'Loading older…' : 'Scroll up for older messages'}
+                      </button>
+                    ) : null}
+                  </div>
                 ) : (
                   <>
-                    {(threadHasMoreOlder || threadLoadingOlder) && threadDayFilter === 'all' ? (
+                    {(!threadShowOlder && hasOlderThreadHistory) ||
+                    threadHasMoreOlder ||
+                    threadLoadingOlder ? (
                       <div
                         ref={loadOlderSentinelRef}
                         className="mb-1 flex min-h-8 items-center justify-center py-1"
-                        aria-hidden={!threadLoadingOlder}
                       >
                         {threadLoadingOlder ? (
                           <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#667781]">
                             <Loader2 className="h-3 w-3 animate-spin" />
                             Loading older…
                           </span>
+                        ) : !threadShowOlder && hasOlderThreadHistory ? (
+                          <button
+                            type="button"
+                            className="cursor-pointer text-[11px] font-medium text-[#667781]"
+                            onClick={() => void revealOlderHistoryRef.current()}
+                          >
+                            Scroll up for older messages
+                          </button>
                         ) : (
                           <span className="h-1 w-1 rounded-full bg-transparent" />
                         )}
