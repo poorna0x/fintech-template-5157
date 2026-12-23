@@ -35,9 +35,6 @@ import {
 import {
   buildCallingWhatsAppMessage,
   callingContextFromCustomer,
-  callingWhenLabelForTemplate,
-  CALLING_WA_TEMPLATE_META,
-  CALLING_WA_TEMPLATE_ORDER,
   type CallingWhatsAppTemplate,
 } from '@/lib/calling-whatsapp-templates';
 import { getDocumentBrandLabel } from '@/lib/service-brands';
@@ -65,11 +62,11 @@ export default function CallingBulkWhatsAppDialog({
   open,
   onOpenChange,
   customers,
-  defaultTemplate = 'service_due',
+  defaultTemplate = 'water_filter',
   onRecordSent,
 }: Props) {
   const { cloudApiOn } = useWhatsAppCloudApiGate('calling');
-  const [template, setTemplate] = useState<CallingWhatsAppTemplate>('service_due');
+  const [template] = useState<CallingWhatsAppTemplate>('water_filter');
   const [brandMode, setBrandMode] = useState<CallingBulkBrandMode>('auto');
   const [draft, setDraft] = useState('');
   const [draftTouched, setDraftTouched] = useState(false);
@@ -94,7 +91,6 @@ export default function CallingBulkWhatsAppDialog({
       setRows([]);
       setCurrentIndex(0);
       setDraftTouched(false);
-      setTemplate(defaultTemplate);
       setBrandMode('auto');
       pauseRef.current = false;
       stopRef.current = false;
@@ -193,7 +189,6 @@ export default function CallingBulkWhatsAppDialog({
         brand,
         deliveryMode: cloudApiOn ? 'api' : 'wa_me',
         approvedTemplateNames: approvedNames,
-        serviceWhenLabel: callingWhenLabelForTemplate(template, customer.daysSinceService) || undefined,
         lastServiceDate: customer.lastServiceDate,
       });
       if (!result.ok) {
@@ -382,64 +377,16 @@ export default function CallingBulkWhatsAppDialog({
             </div>
 
             <div className="space-y-2">
-              <Label>Message type</Label>
-              <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
-                {CALLING_WA_TEMPLATE_ORDER.map((key) => {
-                  const meta = CALLING_WA_TEMPLATE_META[key];
-                  const selected = template === key;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => {
-                        setTemplate(key);
-                        setDraftTouched(false);
-                      }}
-                      className={`min-w-0 rounded-lg border px-2.5 py-2 text-left transition-colors ${
-                        selected
-                          ? 'border-green-600 bg-green-50 ring-1 ring-green-600/30'
-                          : 'border-border hover:bg-muted/40'
-                      }`}
-                    >
-                      <div className="text-sm font-medium leading-tight text-foreground">{meta.label}</div>
-                      <div className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-muted-foreground">
-                        {meta.description}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="calling-bulk-wa-message">Message</Label>
-                {draftTouched && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 text-xs"
-                    onClick={() => setDraftTouched(false)}
-                  >
-                    Reset to template
-                  </Button>
-                )}
-              </div>
+              <Label htmlFor="calling-bulk-wa-message">Message</Label>
               <Textarea
                 id="calling-bulk-wa-message"
                 value={draft}
-                onChange={(e) => {
-                  setDraftTouched(true);
-                  setDraft(e.target.value);
-                }}
+                readOnly
                 rows={10}
                 className="min-h-[120px] w-full min-w-0 resize-y text-sm leading-relaxed sm:min-h-[180px]"
               />
               <p className="text-[11px] text-muted-foreground">
-                {draftTouched
-                  ? 'Edited draft: use {name} for the customer name (or the preview name will be swapped).'
-                  : 'Each customer gets a fresh template with their name / service details and brand.'}
+                Each customer gets this water filter service reminder with their name, brand, and a Book now button.
               </p>
               {sample && (
                 <p className="text-xs text-muted-foreground">

@@ -9,6 +9,7 @@ import {
 } from '@/lib/calling-whatsapp-templates';
 import {
   fetchApprovedWhatsAppTemplates,
+  sendAdminWhatsAppBookNow,
   sendAdminWhatsAppText,
   sendAdminWhatsAppTextWithOptionalTemplate,
 } from '@/lib/sendAdminWhatsAppApi';
@@ -168,7 +169,8 @@ export async function sendCallingWhatsAppOne(opts: {
     message,
     opts.brand,
     whenLabel,
-    opts.lastServiceDate ?? opts.customer.lastServiceDate
+    opts.lastServiceDate ?? opts.customer.lastServiceDate,
+    opts.customer.daysSinceService
   );
   const coldName = String(cold?.name || '').trim();
   const approved = opts.approvedTemplateNames;
@@ -200,6 +202,24 @@ export async function sendCallingWhatsAppOne(opts: {
       : null;
   const inboundAt = await fetchLastInboundAt(to, supabase);
   const windowClosed = isCustomerServiceWindowClosed(inboundAt);
+  if (opts.template === 'water_filter' && !windowClosed) {
+    const bookNow = await sendAdminWhatsAppBookNow({
+      to,
+      text: message,
+      buttonId: 'svc_wf_book',
+      customerId: opts.customer.id,
+      customerName,
+      source,
+    });
+    if (!bookNow.ok || bookNow.via !== 'api') {
+      return {
+        ok: false,
+        error: bookNow.error || 'WhatsApp API send failed',
+        needsWindowOrTemplate: bookNow.needsWindowOrTemplate,
+      };
+    }
+    return { ok: true, via: 'api' };
+  }
   if (windowClosed && callingColdTemplateNeedsOpenWindow(opts.template)) {
     return {
       ok: false,

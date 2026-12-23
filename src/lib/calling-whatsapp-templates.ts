@@ -13,6 +13,7 @@ import { formatLastServiceDateLabel, resolveColdMissedCall } from '@/lib/whatsap
 import { whatsappGreetingName } from '@/lib/whatsappGreetingName';
 
 export type CallingWhatsAppTemplate =
+  | 'water_filter'
   | 'filter_due'
   | 'service_due'
   | 'easy_booking'
@@ -21,6 +22,9 @@ export type CallingWhatsAppTemplate =
   | 'contact'
   | 'website'
   | 'custom';
+
+/** Calling WhatsApp button sends only this reminder. */
+export const CALLING_WA_REMINDER_TEMPLATES: CallingWhatsAppTemplate[] = ['water_filter'];
 
 export const CALLING_WA_TEMPLATE_ORDER: CallingWhatsAppTemplate[] = [
   'filter_due',
@@ -37,6 +41,10 @@ export const CALLING_WA_TEMPLATE_META: Record<
   CallingWhatsAppTemplate,
   { label: string; description: string }
 > = {
+  water_filter: {
+    label: 'Water filter service',
+    description: 'Service reminder with Book now',
+  },
   filter_due: {
     label: 'Filter due',
     description: 'Names the filter that is due from the last visit',
@@ -148,6 +156,43 @@ function serviceTypeLabel(ctx: CallingMessageContext): string {
   return 'RO service';
 }
 
+/** 1-year copy from about 11 months; otherwise the 6-month reminder. */
+export function waterFilterReminderPeriod(daysSinceService?: number | null): '6m' | '1y' {
+  if (daysSinceService != null && daysSinceService >= 330) return '1y';
+  return '6m';
+}
+
+export function waterFilterServiceColdTemplateName(
+  documentBrand: DocumentBrand,
+  daysSinceService?: number | null
+): string {
+  const period = waterFilterReminderPeriod(daysSinceService);
+  const suffix = documentBrand === 'elevenro' ? 'ero' : 'hro';
+  return `svc_wf_service_${period}_${suffix}_v1`;
+}
+
+export function buildWaterFilterServiceReminder(
+  ctx: CallingMessageContext,
+  documentBrand: DocumentBrand
+): string {
+  const brandName = getDocumentBrandLabel(documentBrand);
+  const period = waterFilterReminderPeriod(ctx.daysSinceService);
+  const age = period === '1y' ? '1 year' : '6 months';
+  const detail =
+    period === '1y'
+      ? '💧 For safe drinking water, your water filter needs a service once a year. Filters and the membrane work every day, and yearly service keeps the water clean.'
+      : '💧 A 6-month checkup helps keep your drinking water safe. It is a good time to check filters, flow, and taste before the yearly full service.';
+  return [
+    `Hi ${ctx.fullName} 👋`,
+    '',
+    `This is ${brandName}. It has been about ${age} since your last water filter service.`,
+    '',
+    detail,
+    '',
+    '✨ Ready for clean, safe drinking water? Tap Book now and we will book your water filter service.',
+  ].join('\n');
+}
+
 /** Which consumable is likely due from days since the last completed visit. */
 export function suggestCallingFilterDue(days?: number | null): {
   due: boolean;
@@ -189,6 +234,9 @@ export function buildCallingWhatsAppMessage(
   const device = deviceLine(ctx);
 
   switch (template) {
+    case 'water_filter':
+      return buildWaterFilterServiceReminder(ctx, documentBrand);
+
     case 'filter_due': {
       const due = suggestCallingFilterDue(ctx.daysSinceService);
       const lines = [
@@ -367,12 +415,20 @@ export function callingColdTemplateFor(
   freeformMessage: string,
   documentBrand: DocumentBrand = 'hydrogenro',
   whenLabel?: string,
-  lastServiceDate?: string | null
+  lastServiceDate?: string | null,
+  daysSinceService?: number | null
 ): { name: string; languageCode: string; bodyParams: string[] } {
   const name = whatsappGreetingName(customerName, 'there');
   const when =
     String(whenLabel || '').trim() ||
     'your RO service';
+  if (template === 'water_filter') {
+    return {
+      name: waterFilterServiceColdTemplateName(documentBrand, daysSinceService),
+      languageCode: 'en',
+      bodyParams: [name],
+    };
+  }
   if (template === 'filter_due') {
     const part = String(whenLabel || '').trim() || 'filter replacement';
     return {

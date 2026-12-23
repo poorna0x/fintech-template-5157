@@ -345,6 +345,72 @@ export async function sendAdminWhatsAppCtaUrl(
   }
 }
 
+/** 24h interactive Book now reply button for the water filter service reminder. */
+export async function sendAdminWhatsAppBookNow(options: {
+  to: string;
+  text: string;
+  buttonId?: string;
+  customerId?: string | null;
+  customerName?: string | null;
+  source?: WhatsAppSendSource;
+}): Promise<AdminWhatsAppSendResult> {
+  const to = String(options.to || '').trim();
+  const text = String(options.text || '').trim();
+  const buttonId = String(options.buttonId || 'svc_wf_book').trim() || 'svc_wf_book';
+  if (!to) return { ok: false, error: 'Phone required' };
+  if (!text) return { ok: false, error: 'Message required' };
+
+  const accessToken = await resolveSupabaseAccessTokenForApi();
+  if (!accessToken) return { ok: false, error: 'Not signed in' };
+
+  try {
+    const res = await fetch('/.netlify/functions/whatsapp-send', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({
+        to,
+        type: 'interactive',
+        text,
+        buttonId,
+        buttonTitle: 'Book now',
+        ...(options.customerId ? { customerId: options.customerId } : {}),
+        ...(options.customerName ? { customerName: options.customerName } : {}),
+        ...(options.source ? { source: options.source } : {}),
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+      noteApiSendInInboxCaches(to, data, {
+        body: `${text}\n\n[Book now]`,
+        msgType: 'interactive',
+        customerId: options.customerId,
+        customerName: options.customerName,
+      });
+      return {
+        ok: true,
+        via: 'api',
+        messageId: data?.messageId ? String(data.messageId) : null,
+      };
+    }
+    const errMsg = friendlyWhatsAppAuthError(
+      String(data?.error || data?.meta?.error?.message || `HTTP ${res.status}`)
+    );
+    if (isFeatureDisabledResponse(data)) {
+      return { ok: false, error: errMsg, featureDisabled: true };
+    }
+    return {
+      ok: false,
+      error: errMsg,
+      needsWindowOrTemplate: isWindowOrTemplateError(errMsg),
+    };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Send failed' };
+  }
+}
+
 export type SendAdminWhatsAppDocumentOptions = {
   to: string;
   pdfBase64: string;

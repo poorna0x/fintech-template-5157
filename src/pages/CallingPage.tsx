@@ -60,8 +60,8 @@ import { transformCustomerData } from '@/lib/adminDashboardTransforms';
 import { callingBulkPhone } from '@/lib/callingBulkWhatsApp';
 import {
   callingContextFromCustomer,
+  CALLING_WA_REMINDER_TEMPLATES,
   suggestCallingFilterDue,
-  callingWhenLabelForTemplate,
 } from '@/lib/calling-whatsapp-templates';
 
 interface CallHistory {
@@ -1371,7 +1371,7 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
                 ) : (
                   <p className="mt-1.5 text-[11px] text-muted-foreground">
                     Tick customers, or Match this filter, then Bulk WA. One customer: the green
-                    WhatsApp button. Cold (no 24h chat): uses an approved Meta template.
+                    WhatsApp button. Sends the water filter service reminder with Book now.
                   </p>
                 )}
               </div>
@@ -1623,17 +1623,8 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
           primaryPhone={selectedCustomerForWhatsApp.phone}
           alternatePhone={selectedCustomerForWhatsApp.alternatePhone}
           source="calling"
-          defaultTemplate={
-            suggestCallingFilterDue(selectedCustomerForWhatsApp.daysSinceService).due
-              ? 'filter_due'
-              : 'service_due'
-          }
-          serviceWhenLabel={callingWhenLabelForTemplate(
-            suggestCallingFilterDue(selectedCustomerForWhatsApp.daysSinceService).due
-              ? 'filter_due'
-              : 'service_due',
-            selectedCustomerForWhatsApp.daysSinceService
-          )}
+          defaultTemplate="water_filter"
+          templateOptions={CALLING_WA_REMINDER_TEMPLATES}
           lastServiceDate={selectedCustomerForWhatsApp.lastServiceDate}
           messageContext={waMessageContext || undefined}
           onSent={async ({ phone, message }) => {
@@ -1658,7 +1649,7 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
           if (!open) setBulkQueue([]);
         }}
         customers={bulkQueue}
-        defaultTemplate={serviceFilter === 'all' || serviceFilter === 'never' ? 'service_due' : 'filter_due'}
+        defaultTemplate="water_filter"
         onRecordSent={async (customerId, phone, message) => {
           await recordCall(customerId, 'WHATSAPP', phone, message, 'COMPLETED', undefined, {
             quiet: true,

@@ -181,6 +181,8 @@ export function WhatsAppCustomizeSendDialog({
     else if (initialWhenLabel) setWhenLabel(initialWhenLabel);
   }, [open, template, ctx.daysSinceService, whenLabelTouched, initialWhenLabel]);
 
+  const reminderOnly = templateOptions.length === 1 && templateOptions[0] === 'water_filter';
+
   const brandHint = useMemo(() => {
     if (brandLoading) return 'Loading last service brand…';
     if (lastServiceBrand) {
@@ -203,7 +205,8 @@ export function WhatsAppCustomizeSendDialog({
       message,
       brand,
       whenLabel,
-      lastServiceDate
+      lastServiceDate,
+      ctx.daysSinceService
     );
     if (!cold.bodyParams.length) return cold.name;
     return `${cold.name}: ${cold.bodyParams.join(' · ')}`;
@@ -395,6 +398,7 @@ export function WhatsAppCustomizeSendDialog({
             )}
           </div>
 
+          {!reminderOnly && (
           <div className="space-y-2">
             <Label>Message type</Label>
             <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
@@ -424,8 +428,9 @@ export function WhatsAppCustomizeSendDialog({
               })}
             </div>
           </div>
+          )}
 
-          {(showWhenLabelField || template === 'filter_due' || template === 'service_due') && (
+          {!reminderOnly && (showWhenLabelField || template === 'filter_due' || template === 'service_due') && (
             <div className="space-y-2">
               <Label className="leading-snug">Due part for cold template</Label>
               <Input
@@ -442,7 +447,7 @@ export function WhatsAppCustomizeSendDialog({
           <div className="min-w-0 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <Label>Message</Label>
-              {messageTouched && (
+              {!reminderOnly && messageTouched && (
                 <Button
                   type="button"
                   variant="ghost"
@@ -456,16 +461,21 @@ export function WhatsAppCustomizeSendDialog({
             </div>
             <Textarea
               value={message}
+              readOnly={reminderOnly}
               onChange={(e) => {
+                if (reminderOnly) return;
                 setMessageTouched(true);
                 setMessage(e.target.value);
               }}
               rows={6}
               className="min-h-[120px] max-h-[36vh] w-full min-w-0 resize-y text-sm leading-relaxed sm:max-h-none sm:min-h-[160px]"
             />
+            {reminderOnly && (
+              <p className="text-xs text-muted-foreground">Includes a Book now button.</p>
+            )}
           </div>
 
-          {deliveryMode === 'api' && (
+          {deliveryMode === 'api' && !reminderOnly && (
             <p className="break-words rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
               If 24h window is closed, cold send: <span className="font-medium">{coldPreview}</span>
             </p>
