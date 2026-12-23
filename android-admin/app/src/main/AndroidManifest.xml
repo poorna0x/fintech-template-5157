@@ -101,6 +101,11 @@
             android:name=".TechMessageReplyReceiver"
             android:exported="false" />
 
+        <!-- WhatsApp inbound: Reply and Mark as read from the tray -->
+        <receiver
+            android:name=".WhatsAppInboundReceiver"
+            android:exported="false" />
+
         <!-- Caller lookup: saves the incoming number locally so the dashboard
              auto-searches that customer on next open. PHONE_STATE is a
              protected system broadcast, so exported=true is safe. -->

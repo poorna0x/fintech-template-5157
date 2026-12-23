@@ -83,6 +83,13 @@ public class HroMessagingService extends com.capacitorjs.plugins.pushnotificatio
             DevicePrefsPlugin.clearWhatsAppTrayNotification(getApplicationContext(), phone);
             return;
         }
+        if ("whatsapp_inbound".equals(data.get("type"))) {
+            WhatsAppInboundReceiver.show(getApplicationContext(), data);
+            if (MainActivity.isInForeground()) {
+                super.onMessageReceived(remoteMessage);
+            }
+            return;
+        }
         // Foreground: FCM won't auto-display notification payloads — show ourselves.
         ForegroundPushNotifier.showIfPresent(getApplicationContext(), remoteMessage);
         super.onMessageReceived(remoteMessage);
