@@ -47,7 +47,6 @@ import {
 } from '@/lib/whatsappPhoneTarget';
 import type { WhatsAppSendSource } from '@/lib/whatsappCrmSettings';
 import { useWhatsAppCloudApiGate } from '@/hooks/useWhatsAppCloudApiGate';
-import { WhatsAppQuickRepliesBar } from '@/components/whatsapp/WhatsAppQuickRepliesBar';
 
 export type WhatsAppCustomizeSendDialogProps = {
   open: boolean;
@@ -455,20 +454,6 @@ export function WhatsAppCustomizeSendDialog({
                 </Button>
               )}
             </div>
-            <WhatsAppQuickRepliesBar
-              context={{
-                customerName,
-                brand,
-                whenLabel: whenLabel || undefined,
-              }}
-              windowOpen
-              showTemplates={false}
-              disabled={sending || brandLoading}
-              onInsertText={(text) => {
-                setMessageTouched(true);
-                setMessage((prev) => (prev.trim() ? `${prev.trim()}\n\n${text}` : text));
-              }}
-            />
             <Textarea
               value={message}
               onChange={(e) => {
