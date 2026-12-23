@@ -683,7 +683,52 @@ async function resolveInboundMedia(msg, accessToken) {
   };
 }
 
-function extractInboundBody(msg) {
+function clipInboundText(value, max) {
+  const text = String(value || '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
+    .trim();
+  if (!text) return '';
+  if (text.length <= max) return text;
+  return `${text.slice(0, Math.max(0, max - 1)).trim()}…`;
+}
+
+function inboundReferralNote(msg) {
+  const referral = msg?.referral;
+  if (!referral || typeof referral !== 'object') return '';
+  const headline = clipInboundText(referral.headline, 140);
+  const body = clipInboundText(referral.body, 220);
+  const welcome = clipInboundText(referral.welcome_message?.text, 180);
+  const source = clipInboundText(referral.source_type, 40);
+  const lines = ['WhatsApp ad'];
+  if (headline) lines.push(headline);
+  if (body && body !== headline) lines.push(body);
+  if (welcome && welcome !== body && welcome !== headline) lines.push(welcome);
+  if (source) lines.push(`Source: ${source}`);
+  return lines.length > 1 ? lines.join('\n') : '';
+}
+
+function inboundUnsupportedError(msg) {
+  const err = Array.isArray(msg?.errors) ? msg.errors[0] : null;
+  if (!err || typeof err !== 'object') return null;
+  const code = err.code != null ? String(err.code).trim() : '';
+  const title = clipInboundText(err.title || err.message || err.error_data?.details, 140);
+  const joined = [code, title].filter(Boolean).join(' ');
+  return joined || null;
+}
+
+function inboundUnavailableNote(msg) {
+  const code = Number(Array.isArray(msg?.errors) ? msg.errors[0]?.code : NaN);
+  if (code === 131060) {
+    return 'Ad message not shared by WhatsApp. Reply in this chat while the 24h window is open. After that, send a template. If you need the original text, check the WhatsApp Business app.';
+  }
+  const kind = clipInboundText(msg?.unsupported?.type, 40);
+  if (kind && kind !== 'unknown') {
+    return `WhatsApp could not share this ${kind} message. Reply in this chat while the 24h window is open. After that, send a template.`;
+  }
+  return 'WhatsApp could not share this message. Reply in this chat while the 24h window is open. After that, send a template.';
+}
+
+function extractPlainInboundBody(msg) {
   const type = String(msg?.type || 'unknown');
   if (type === 'text') return msg.text?.body || null;
   if (type === 'button') return msg.button?.text || msg.button?.payload || null;
@@ -714,6 +759,61 @@ function extractInboundBody(msg) {
     );
   }
   return null;
+}
+
+function extractInboundBody(msg) {
+  const type = String(msg?.type || 'unknown');
+  const plain = extractPlainInboundBody(msg);
+  const ad = inboundReferralNote(msg);
+  const unavailable =
+    !plain && (type === 'unsupported' || type === 'unknown') ? inboundUnavailableNote(msg) : '';
+  const parts = [];
+  if (ad) parts.push(ad);
+  if (plain) parts.push(String(plain));
+  else if (unavailable) parts.push(unavailable);
+  const body = parts.join('\n\n').trim();
+  return body || null;
+}
+
+function isPlaceholderInboundRow(row) {
+  const type = String(row?.msg_type || '').toLowerCase();
+  return type === 'unsupported' || type === 'unknown';
+}
+
+/** Meta can redeliver the real Click-to-WhatsApp message under the same wamid. */
+async function upgradePlaceholderInboundMessage(db, waMessageId, patch) {
+  if (!db || !waMessageId || !patch) return null;
+  const nextType = String(patch.msg_type || '').toLowerCase();
+  if (!nextType || nextType === 'unsupported' || nextType === 'unknown') return null;
+
+  const { data: existing, error: lookupError } = await db
+    .from('whatsapp_messages')
+    .select('id, direction, msg_type, body')
+    .eq('wa_message_id', waMessageId)
+    .maybeSingle();
+  if (lookupError || !existing || existing.direction !== 'inbound') return null;
+  if (!isPlaceholderInboundRow(existing)) return null;
+
+  const { data, error } = await db
+    .from('whatsapp_messages')
+    .update({
+      msg_type: patch.msg_type,
+      body: patch.body != null ? String(patch.body).slice(0, 8000) : null,
+      media_url: patch.media_url || null,
+      media_mime: patch.media_mime || null,
+      filename: patch.filename || null,
+      error_message: null,
+    })
+    .eq('id', existing.id)
+    .eq('direction', 'inbound')
+    .in('msg_type', ['unsupported', 'unknown'])
+    .select('id')
+    .maybeSingle();
+  if (error) {
+    console.warn('[whatsapp-helper] placeholder upgrade failed', error.message);
+    return null;
+  }
+  return data;
 }
 
 /** Settings row missing → treat as on (same as whatsapp-send). */
@@ -763,6 +863,8 @@ module.exports = {
   fileBase64ToBuffer,
   resolveInboundMedia,
   extractInboundBody,
+  inboundUnsupportedError,
+  upgradePlaceholderInboundMessage,
   isWhatsAppMasterEnabled,
   isWhatsAppMasterEnabledFromRow,
   isR2MediaRef,

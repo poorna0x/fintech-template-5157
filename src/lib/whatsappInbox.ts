@@ -2033,9 +2033,35 @@ function looksLikeWhatsAppLocationPreview(body: string, msgType?: string | null)
   return precise || rest.length === 0;
 }
 
+export const WHATSAPP_UNAVAILABLE_INBOUND_PREVIEW =
+  'Ad message not shared — reply here';
+
+export const WHATSAPP_UNAVAILABLE_INBOUND_BODY =
+  'WhatsApp did not share this message with the API. This often happens on the first message from a sponsored ad. Reply in this chat while the 24h window is open. After that, use Quick actions to send a template. If you need the original text, check the WhatsApp Business app.';
+
+export function whatsappUnavailableInboundText(
+  row: Pick<WhatsAppMessageRow, 'body' | 'msg_type'> & { error_message?: string | null },
+  opts?: { compact?: boolean }
+): string | null {
+  const type = String(row.msg_type || '').toLowerCase();
+  if (type !== 'unsupported' && type !== 'unknown') return null;
+  const body = String(row.body || '').trim();
+  if (body && body.toLowerCase() !== type) return null;
+  if (opts?.compact) {
+    const code = String(row.error_message || '');
+    if (code.startsWith('131051')) return 'Message not shared — reply here';
+    return WHATSAPP_UNAVAILABLE_INBOUND_PREVIEW;
+  }
+  return WHATSAPP_UNAVAILABLE_INBOUND_BODY;
+}
+
 export function previewMessageBody(
-  row: Pick<WhatsAppMessageRow, 'body' | 'msg_type' | 'filename' | 'media_url' | 'media_mime'>
+  row: Pick<WhatsAppMessageRow, 'body' | 'msg_type' | 'filename' | 'media_url' | 'media_mime'> & {
+    error_message?: string | null;
+  }
 ): string {
+  const unavailable = whatsappUnavailableInboundText(row, { compact: true });
+  if (unavailable) return unavailable;
   const file = (row.filename || '').trim();
   const isDoc =
     row.msg_type === 'document' ||

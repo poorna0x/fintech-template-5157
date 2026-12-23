@@ -33,6 +33,9 @@ function previewInboundBody({ body, msgType, filename, mediaUrl, mediaMime }) {
   if (type === 'sticker') return 'Sticker';
   if (type === 'location') return '📍 Location';
   if (type === 'contacts') return '👤 Contact';
+  if (type === 'unsupported' || type === 'unknown') {
+    return 'Ad message not shared — reply here';
+  }
   return 'New message';
 }
 

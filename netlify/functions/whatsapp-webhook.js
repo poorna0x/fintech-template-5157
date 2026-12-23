@@ -14,6 +14,8 @@ const {
   findCustomerIdByPhone,
   resolveInboundMedia,
   extractInboundBody,
+  inboundUnsupportedError,
+  upgradePlaceholderInboundMessage,
   normalizePhoneE164,
 } = require('./whatsapp-helper');
 const {
@@ -51,7 +53,7 @@ async function persistInboundMessages(db, accessToken, phoneNumberId, value, sum
   const messages = value?.messages || [];
   const bookingBotOn = await isBookingBotEnabled(db);
   for (const msg of messages) {
-    const phone = normalizePhoneE164(msg.from);
+    const phone = normalizePhoneE164(msg.from || value?.contacts?.[0]?.wa_id);
     const msgType = String(msg.type || 'unknown');
     const needsMedia = ['image', 'document', 'audio', 'video', 'sticker', 'voice'].includes(msgType);
 
@@ -75,6 +77,8 @@ async function persistInboundMessages(db, accessToken, phoneNumberId, value, sum
       if (!reactionEmoji) continue;
     }
     const body = extractInboundBody(msg);
+    const unsupportedError =
+      msgType === 'unsupported' || msgType === 'unknown' ? inboundUnsupportedError(msg) : null;
     let priorBotState = null;
     try {
       priorBotState = await getBookingState(db, phone);
@@ -91,7 +95,7 @@ async function persistInboundMessages(db, accessToken, phoneNumberId, value, sum
       skipReminderBookAlert ||
       (bookingBotOn && shouldSuppressAdminInboundAlert(msg, priorBotState));
 
-    await insertWhatsAppMessage(db, {
+    const inserted = await insertWhatsAppMessage(db, {
       wa_message_id: msg.id || null,
       direction: 'inbound',
       phone_e164: phone,
@@ -103,12 +107,22 @@ async function persistInboundMessages(db, accessToken, phoneNumberId, value, sum
       filename: media.filename || msg.document?.filename || null,
       status: 'received',
       created_at: tsToIso(msg.timestamp),
+      ...(unsupportedError ? { error_message: unsupportedError } : {}),
       ...(msgType === 'reaction' && reactionTarget
         ? { template_name: `reaction:${reactionTarget}` }
         : skipBotFlowAlert
           ? { template_name: BOOKING_FLOW_ALERT_MARKER }
           : {}),
     });
+    if (!inserted && msg.id && msgType !== 'unsupported' && msgType !== 'unknown') {
+      await upgradePlaceholderInboundMessage(db, msg.id, {
+        msg_type: msgType,
+        body,
+        media_url: media.media_url,
+        media_mime: media.media_mime,
+        filename: media.filename || msg.document?.filename || null,
+      });
+    }
 
     summaries.push({
       from: phone,

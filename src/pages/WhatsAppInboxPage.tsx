@@ -117,6 +117,7 @@ import {
   removeWhatsAppThreadMessageCache,
   WA_INBOX_MESSAGE_DELETED_EVENT,
   previewMessageBody,
+  whatsappUnavailableInboundText,
   formatAdminWhatsAppBody,
   isBookingBotStateMessage,
   latestInboundAtFromMessages,
@@ -3544,10 +3545,12 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
                               <WhatsAppInboxLocationCard body={m.body} />
                             ) : (
                             (() => {
-                              const text = formatAdminWhatsAppBody(m.body, {
-                                compact: false,
-                                templateName: m.template_name,
-                              });
+                              const text =
+                                whatsappUnavailableInboundText(m) ||
+                                formatAdminWhatsAppBody(m.body, {
+                                  compact: false,
+                                  templateName: m.template_name,
+                                });
                               const preview = previewMessageBody(m);
                               const file = (m.filename || '').trim();
                               if (
