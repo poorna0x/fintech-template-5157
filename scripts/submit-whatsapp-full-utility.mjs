@@ -1197,6 +1197,56 @@ function buildServiceDueLetterV4Templates() {
 
 const SERVICE_DUE_LETTER_V4_TEMPLATES = buildServiceDueLetterV4Templates();
 
+/** Calling water-filter reminder — Book now creates the next-day job. */
+function buildWaterFilterServiceTemplates() {
+  const out = [];
+  for (const [suffix, b] of Object.entries(LETTER_BRANDS)) {
+    for (const period of ['6m', '1y']) {
+      const age = period === '1y' ? '1 year' : '6 months';
+      const detail =
+        period === '1y'
+          ? '💧 For safe drinking water, your water filter needs a service once a year. Filters and the membrane work every day, and yearly service keeps the water clean.'
+          : '💧 A 6-month checkup helps keep your drinking water safe. It is a good time to check filters, flow, and taste before the yearly full service.';
+      out.push({
+        name: `svc_wf_service_${period}_${suffix}_v1`,
+        body: [
+          'Hi {{1}} 👋',
+          '',
+          `This is ${b.label}. It has been about ${age} since your last water filter service.`,
+          '',
+          detail,
+          '',
+          '✨ Ready for clean, safe drinking water? Tap Book now and we will book your water filter service.',
+        ].join('\n'),
+        examples: ['Rahul'],
+      });
+    }
+  }
+  return out;
+}
+
+const WATER_FILTER_SERVICE_TEMPLATES = buildWaterFilterServiceTemplates();
+
+function waterFilterServicePayload(t) {
+  return {
+    name: t.name,
+    language: 'en',
+    category: 'UTILITY',
+    allow_category_change: true,
+    components: [
+      {
+        type: 'BODY',
+        text: t.body,
+        example: { body_text: [t.examples] },
+      },
+      {
+        type: 'BUTTONS',
+        buttons: [{ type: 'QUICK_REPLY', text: 'Book now' }],
+      },
+    ],
+  };
+}
+
 /**
  * Job-done letter v4 — light emojis + Call/Email/Website each on its own line (no Text us).
  * Buttons: Call us + Website (letterPayload).
@@ -2778,6 +2828,9 @@ function collectAllTemplatePreviewEntries() {
   for (const t of SERVICE_DUE_LETTER_V4_TEMPLATES) {
     push('Service due letter v4 (Book now)', t, serviceDueBookNowPayload);
   }
+  for (const t of WATER_FILTER_SERVICE_TEMPLATES) {
+    push('Water filter service Book now', t, waterFilterServicePayload);
+  }
   for (const t of JOB_DONE_LETTER_PLAIN_TEMPLATES) {
     push('Job done letter (no buttons)', t, bodyOnlyPayload);
   }
@@ -3240,6 +3293,14 @@ async function main() {
       continue;
     }
     queue.push({ label: t.name, payload: serviceDueBookNowPayload(t) });
+  }
+  for (const t of WATER_FILTER_SERVICE_TEMPLATES) {
+    const skip = shouldSkip(t.name, byName);
+    if (skip) {
+      console.log(`SKIP ${t.name} — ${skip}`);
+      continue;
+    }
+    queue.push({ label: t.name, payload: waterFilterServicePayload(t) });
   }
   for (const t of JOB_DONE_LETTER_PLAIN_TEMPLATES) {
     const skip = shouldSkip(t.name, byName);
@@ -3715,6 +3776,14 @@ async function main() {
   const onlyAskReview = process.argv.includes('--only-ask-review');
   if (onlyAskReview) {
     const keep = new Set(ASK_REVIEW_TEMPLATES.map((t) => t.name));
+    for (let i = queue.length - 1; i >= 0; i -= 1) {
+      if (!keep.has(queue[i].label)) queue.splice(i, 1);
+    }
+  }
+
+  const onlyWaterFilterService = process.argv.includes('--only-wf-service');
+  if (onlyWaterFilterService) {
+    const keep = new Set(WATER_FILTER_SERVICE_TEMPLATES.map((t) => t.name));
     for (let i = queue.length - 1; i >= 0; i -= 1) {
       if (!keep.has(queue[i].label)) queue.splice(i, 1);
     }
