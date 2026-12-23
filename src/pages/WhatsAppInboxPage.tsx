@@ -1152,11 +1152,16 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
         const oldestTs = rows.length
           ? Math.min(...rows.map((r) => new Date(r.created_at).getTime()))
           : 0;
+        // A short page is the whole remaining thread. Older cached rows are gone
+        // (clear chat / delete) and must not stay on screen just because they
+        // are older than the newest server message.
+        const serverPageComplete = !pageHasMore;
         const byId = new Map<string, WhatsAppMessageRow>();
         for (const m of prev) {
           const ts = new Date(m.created_at).getTime();
           const keepOptimistic = String(m.id || '').startsWith('local-');
-          const olderThanPage = rows.length > 0 && Number.isFinite(ts) && ts < oldestTs;
+          const olderThanPage =
+            !serverPageComplete && rows.length > 0 && Number.isFinite(ts) && ts < oldestTs;
           if (keepOptimistic || olderThanPage || serverIds.has(m.id)) {
             byId.set(m.id, m);
           }
@@ -1228,9 +1233,17 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
       }
       const older = ((data || []) as WhatsAppMessageRow[]).slice().reverse();
       if (!older.length) {
+        const oldestTs = new Date(oldest.created_at).getTime();
+        const kept = threadMessagesRef.current.filter((m) => {
+          if (String(m.id || '').startsWith('local-')) return true;
+          const ts = new Date(m.created_at).getTime();
+          return !Number.isFinite(ts) || !Number.isFinite(oldestTs) || ts >= oldestTs;
+        });
+        threadMessagesRef.current = kept;
+        setThreadMessages(kept);
         threadHasMoreOlderRef.current = false;
         setThreadHasMoreOlder(false);
-        writeWhatsAppThreadMessagesCache(phone, threadMessagesRef.current, false);
+        writeWhatsAppThreadMessagesCache(phone, kept, false);
         return;
       }
       const pageHasMore = (data || []).length >= WHATSAPP_THREAD_PAGE_SIZE;
