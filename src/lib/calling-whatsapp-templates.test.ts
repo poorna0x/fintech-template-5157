@@ -57,6 +57,23 @@ describe('calling service due and missed call cold params', () => {
     expect(cold.bodyParams[1]).not.toBe('not on file yet');
   });
 
+  it('uses the utility purifier-due cold template with last service date', () => {
+    const cold = callingColdTemplateFor(
+      'water_filter',
+      'Anil',
+      '',
+      'hydrogenro',
+      undefined,
+      '2026-03-12T10:00:00.000Z'
+    );
+    expect(cold.name).toBe('svc_wf_service_hro_v3');
+    expect(cold.bodyParams[0]).toBe('Anil');
+    expect(cold.bodyParams[1]).toMatch(/12 Mar 2026/);
+    const eleven = callingColdTemplateFor('water_filter', 'Anil', '', 'elevenro');
+    expect(eleven.name).toBe('svc_wf_service_ero_v3');
+    expect(eleven.bodyParams[1]).toBe('not on file yet');
+  });
+
   it('treats general, website, and custom as needing an open 24h window', () => {
     expect(callingColdTemplateNeedsOpenWindow('contact')).toBe(true);
     expect(callingColdTemplateNeedsOpenWindow('website')).toBe(true);

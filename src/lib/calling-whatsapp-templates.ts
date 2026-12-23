@@ -162,7 +162,7 @@ export function waterFilterServiceColdTemplateName(
   _daysSinceService?: number | null
 ): string {
   const suffix = documentBrand === 'elevenro' ? 'ero' : 'hro';
-  return `svc_wf_service_${suffix}_v2`;
+  return `svc_wf_service_${suffix}_v3`;
 }
 
 export function buildWaterFilterServiceReminder(
@@ -414,7 +414,7 @@ export function callingColdTemplateFor(
     return {
       name: waterFilterServiceColdTemplateName(documentBrand, daysSinceService),
       languageCode: 'en',
-      bodyParams: [name],
+      bodyParams: [name, formatLastServiceDateLabel(lastServiceDate)],
     };
   }
   if (template === 'filter_due') {

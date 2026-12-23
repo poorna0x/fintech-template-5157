@@ -154,7 +154,7 @@ async function recentReminderSent(db, phone) {
   const since = new Date(Date.now() - REMINDER_LOOKBACK_MS).toISOString();
   const { data, error } = await db
     .from('whatsapp_messages')
-    .select('body,created_at')
+    .select('body,template_name,created_at')
     .eq('phone_e164', phone)
     .eq('direction', 'outbound')
     .gte('created_at', since)
@@ -164,7 +164,9 @@ async function recentReminderSent(db, phone) {
     console.warn('[whatsapp-service-reminder-book] reminder lookup failed', error.message);
     return false;
   }
-  return (data || []).some((row) => isServiceReminderBody(row.body));
+  return (data || []).some(
+    (row) => isServiceReminderBody(row.body) || isServiceReminderBody(row.template_name)
+  );
 }
 
 async function loadCustomer(db, phone) {

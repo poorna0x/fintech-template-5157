@@ -1197,22 +1197,26 @@ function buildServiceDueLetterV4Templates() {
 
 const SERVICE_DUE_LETTER_V4_TEMPLATES = buildServiceDueLetterV4Templates();
 
-/** Calling purifier-service reminder — one copy for 6-month and 1-year customers. */
+/**
+ * Calling purifier-service reminder — one copy for 6-month and 1-year customers.
+ * v1/v2 used promotional “clean and safe / Ready for…” lines and Meta moved them to MARKETING.
+ * v3 follows the approved UTILITY service-due letter: account update + last service date + Book now.
+ */
 function buildWaterFilterServiceTemplates() {
   const out = [];
   for (const [suffix, b] of Object.entries(LETTER_BRANDS)) {
     out.push({
-      name: `svc_wf_service_${suffix}_v2`,
+      name: `svc_wf_service_${suffix}_v3`,
       body: [
-        'Hi {{1}} 👋',
+        'Hi {{1}},',
+        `This is an update from ${b.label} regarding your water purifier service schedule.`,
         '',
-        `This is ${b.label}. Your purifier service is due.`,
+        'Your purifier service is due.',
+        'Last service date: {{2}}',
         '',
-        '💧 Regular service keeps your drinking water clean and safe. Filters and the membrane work every day, so a timely service keeps the water fresh.',
-        '',
-        '✨ Ready for clean, safe drinking water? Tap Book now and we will book your purifier service.',
+        'Tap Book now below (or reply Book now) to schedule a visit. We will confirm the date on this chat.',
       ].join('\n'),
-      examples: ['Rahul'],
+      examples: ['Rahul', '12 Mar 2026'],
     });
   }
   return out;
@@ -1225,7 +1229,7 @@ function waterFilterServicePayload(t) {
     name: t.name,
     language: 'en',
     category: 'UTILITY',
-    allow_category_change: true,
+    allow_category_change: false,
     components: [
       {
         type: 'BODY',
