@@ -254,7 +254,7 @@ async function createReminderJob(db, { phone, customer, dateIso }) {
     description: JOB_DESCRIPTION,
     requirements: [
       {
-        lead_source: 'WhatsApp',
+        lead_source: 'Direct call',
         booking_channel: 'whatsapp_service_reminder',
         service_site: 'primary',
       },
@@ -276,7 +276,7 @@ async function createReminderJob(db, { phone, customer, dateIso }) {
   const jobId = job?.id || null;
   if (jobId) {
     try {
-      await db.from('jobs').update({ lead_source: 'WhatsApp' }).eq('id', jobId);
+      await db.from('jobs').update({ lead_source: 'Direct call' }).eq('id', jobId);
     } catch (err) {
       console.warn('[whatsapp-service-reminder-book] lead_source patch skipped', err?.message || err);
     }
