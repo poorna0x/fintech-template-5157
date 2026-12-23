@@ -32,7 +32,9 @@ import {
   CALLING_WA_TEMPLATE_META,
   CALLING_WA_TEMPLATE_ORDER,
   callingColdTemplateFor,
+  callingColdTemplateNeedsOpenWindow,
   callingContextFromCustomer,
+  callingWhenLabelForTemplate,
   type CallingMessageContext,
   type CallingWhatsAppTemplate,
 } from '@/lib/calling-whatsapp-templates';
@@ -65,6 +67,8 @@ export type WhatsAppCustomizeSendDialogProps = {
   initialMessage?: string;
   /** Meta cold template var {{2}} for service reminders */
   serviceWhenLabel?: string;
+  /** Last completed service date for missed-call cold templates */
+  lastServiceDate?: string | null;
   /** Show editable when-label field (service reminders) */
   showWhenLabelField?: boolean;
   onSent?: (payload: { phone: string; message: string; via: string }) => void | Promise<void>;
@@ -86,6 +90,7 @@ export function WhatsAppCustomizeSendDialog({
   messageContext,
   initialMessage,
   serviceWhenLabel: initialWhenLabel,
+  lastServiceDate,
   showWhenLabelField = false,
   onSent,
 }: WhatsAppCustomizeSendDialogProps) {
@@ -98,7 +103,10 @@ export function WhatsAppCustomizeSendDialog({
   const [template, setTemplate] = useState<CallingWhatsAppTemplate>(defaultTemplate);
   const [message, setMessage] = useState('');
   const [messageTouched, setMessageTouched] = useState(false);
-  const [whenLabel, setWhenLabel] = useState(initialWhenLabel || 'your upcoming service visit');
+  const [whenLabel, setWhenLabel] = useState(
+    initialWhenLabel || callingWhenLabelForTemplate(defaultTemplate, messageContext?.daysSinceService) || 'your RO service'
+  );
+  const [whenLabelTouched, setWhenLabelTouched] = useState(false);
   const [deliveryMode, setDeliveryMode] = useState<CallingDeliveryMode>('api');
   const [sending, setSending] = useState(false);
 
@@ -118,7 +126,12 @@ export function WhatsAppCustomizeSendDialog({
     setTemplate(defaultTemplate);
     setMessageTouched(Boolean(initialMessage?.trim()));
     setMessage(initialMessage?.trim() || '');
-    setWhenLabel(initialWhenLabel || 'your upcoming service visit');
+    setWhenLabel(
+      initialWhenLabel ||
+        callingWhenLabelForTemplate(defaultTemplate, messageContext?.daysSinceService) ||
+        'your RO service'
+    );
+    setWhenLabelTouched(false);
     setPhoneTarget(primaryDigits.length >= 10 ? 'primary' : alternateDigits.length >= 10 ? 'alternate' : 'custom');
     setCustomPhone('');
     // Cloud API master off → phone WhatsApp only (same as pre-Cloud CRM).
@@ -162,6 +175,13 @@ export function WhatsAppCustomizeSendDialog({
     setMessage(buildCallingWhatsAppMessage(ctx, template, brand));
   }, [open, ctx, template, brand, messageTouched]);
 
+  useEffect(() => {
+    if (!open || whenLabelTouched) return;
+    const next = callingWhenLabelForTemplate(template, ctx.daysSinceService);
+    if (next) setWhenLabel(next);
+    else if (initialWhenLabel) setWhenLabel(initialWhenLabel);
+  }, [open, template, ctx.daysSinceService, whenLabelTouched, initialWhenLabel]);
+
   const brandHint = useMemo(() => {
     if (brandLoading) return 'Loading last service brand…';
     if (lastServiceBrand) {
@@ -175,10 +195,20 @@ export function WhatsAppCustomizeSendDialog({
   }, [brandLoading, lastServiceBrand, brand]);
 
   const coldPreview = useMemo(() => {
-    const cold = callingColdTemplateFor(template, customerName, message, brand, whenLabel);
+    if (callingColdTemplateNeedsOpenWindow(template)) {
+      return 'No matching cold template — customer must message first';
+    }
+    const cold = callingColdTemplateFor(
+      template,
+      customerName,
+      message,
+      brand,
+      whenLabel,
+      lastServiceDate
+    );
     if (!cold.bodyParams.length) return cold.name;
     return `${cold.name}: ${cold.bodyParams.join(' · ')}`;
-  }, [template, customerName, message, brand, whenLabel]);
+  }, [template, customerName, message, brand, whenLabel, lastServiceDate]);
 
   const handleSend = async () => {
     const resolved = resolveWhatsAppPhone({
@@ -205,6 +235,8 @@ export function WhatsAppCustomizeSendDialog({
           id: customerId || '',
           fullName: customerName,
           phone: resolved.phone,
+          daysSinceService: ctx.daysSinceService,
+          lastServiceDate,
         },
         toPhone: resolved.phone,
         message: text,
@@ -213,6 +245,7 @@ export function WhatsAppCustomizeSendDialog({
         deliveryMode,
         source,
         serviceWhenLabel: whenLabel,
+        lastServiceDate,
         approvedTemplateNames: approved.size ? approved : undefined,
       });
 
@@ -390,13 +423,16 @@ export function WhatsAppCustomizeSendDialog({
             </div>
           </div>
 
-          {showWhenLabelField && (
+          {(showWhenLabelField || template === 'filter_due' || template === 'service_due') && (
             <div className="space-y-2">
-              <Label>Cold template — visit / due date (Meta var {'{{2}}'})</Label>
+              <Label>Cold template — due part (Meta var {'{{2}}'})</Label>
               <Input
                 value={whenLabel}
-                onChange={(e) => setWhenLabel(e.target.value)}
-                placeholder="e.g. Mon 12 Aug 2026, Morning"
+                onChange={(e) => {
+                  setWhenLabelTouched(true);
+                  setWhenLabel(e.target.value);
+                }}
+                placeholder={template === 'filter_due' ? 'prefilter replacement' : 'your RO service'}
               />
             </div>
           )}

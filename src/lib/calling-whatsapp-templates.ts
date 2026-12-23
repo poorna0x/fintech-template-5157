@@ -9,7 +9,7 @@ import {
   waLabeledLink,
   waLabeledValue,
 } from '@/lib/whatsappMessageFormat';
-import { resolveColdMissedCall } from '@/lib/whatsappUtilityTemplates';
+import { formatLastServiceDateLabel, resolveColdMissedCall } from '@/lib/whatsappUtilityTemplates';
 import { whatsappGreetingName } from '@/lib/whatsappGreetingName';
 
 export type CallingWhatsAppTemplate =
@@ -338,18 +338,41 @@ export function buildCallingWhatsAppMessage(
   }
 }
 
+/** Cold {{2}} for a service-due reminder: last visit age, or a generic RO service label. */
+export function callingServiceDueWhenLabel(daysSinceService?: number | null): string {
+  if (daysSinceService != null && daysSinceService > 0) {
+    return `${formatDaysAgo(daysSinceService)} since last service`;
+  }
+  return 'your RO service';
+}
+
+export function callingWhenLabelForTemplate(
+  template: CallingWhatsAppTemplate,
+  daysSinceService?: number | null
+): string {
+  if (template === 'filter_due') return suggestCallingFilterDue(daysSinceService).whenLabel;
+  if (template === 'service_due') return callingServiceDueWhenLabel(daysSinceService);
+  return '';
+}
+
+/** General / website / custom copy has no matching Meta template. Cold send would be unrelated. */
+export function callingColdTemplateNeedsOpenWindow(template: CallingWhatsAppTemplate): boolean {
+  return template === 'contact' || template === 'website' || template === 'custom';
+}
+
 /** Meta cold template when Calling free-form fails outside the 24h window. */
 export function callingColdTemplateFor(
   template: CallingWhatsAppTemplate,
   customerName: string,
   freeformMessage: string,
-  documentBrand: DocumentBrand = 'elevenro',
-  whenLabel?: string
+  documentBrand: DocumentBrand = 'hydrogenro',
+  whenLabel?: string,
+  lastServiceDate?: string | null
 ): { name: string; languageCode: string; bodyParams: string[] } {
   const name = whatsappGreetingName(customerName, 'there');
   const when =
     String(whenLabel || '').trim() ||
-    'your upcoming visit';
+    'your RO service';
   if (template === 'filter_due') {
     const part = String(whenLabel || '').trim() || 'filter replacement';
     return {
@@ -383,7 +406,11 @@ export function callingColdTemplateFor(
     };
   }
   if (template === 'missed_call') {
-    const cold = resolveColdMissedCall(name, documentBrand);
+    const cold = resolveColdMissedCall(
+      name,
+      documentBrand,
+      formatLastServiceDateLabel(lastServiceDate)
+    );
     return {
       name: cold.name,
       languageCode: cold.languageCode,

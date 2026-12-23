@@ -2,7 +2,9 @@ import { resolveCustomerSendBrand } from '@/lib/admin-email-sources';
 import {
   buildCallingWhatsAppMessage,
   callingColdTemplateFor,
+  callingColdTemplateNeedsOpenWindow,
   callingContextFromCustomer,
+  callingWhenLabelForTemplate,
   type CallingWhatsAppTemplate,
 } from '@/lib/calling-whatsapp-templates';
 import {
@@ -13,6 +15,7 @@ import {
 import type { WhatsAppSendSource } from '@/lib/whatsappCrmSettings';
 import type { DocumentBrand } from '@/lib/service-brands';
 import { supabase } from '@/lib/supabaseClient';
+import { formatPhoneForWhatsApp } from '@/lib/utils';
 import {
   fetchLastInboundAt,
   isCustomerServiceWindowClosed,
@@ -26,11 +29,21 @@ export type CallingBulkCustomer = {
   fullName?: string | null;
   name?: string | null;
   phone?: string | null;
+  alternatePhone?: string | null;
   daysSinceService?: number | null;
+  lastServiceDate?: string | null;
   lastServiceSubType?: string | null;
   brand?: string | null;
   model?: string | null;
 };
+
+export function callingBulkPhone(customer: CallingBulkCustomer): string {
+  const primary = String(customer.phone || '').replace(/\D/g, '');
+  if (primary.length >= 10) return String(customer.phone || '').trim();
+  const alternate = String(customer.alternatePhone || '').replace(/\D/g, '');
+  if (alternate.length >= 10) return String(customer.alternatePhone || '').trim();
+  return '';
+}
 
 export function personalizeCallingBulkDraft(
   draft: string,
@@ -113,10 +126,12 @@ export async function sendCallingWhatsAppOne(opts: {
   source?: WhatsAppSendSource;
   /** Cold template {{2}} for service_due / visit reminder */
   serviceWhenLabel?: string;
+  /** Last completed service date, used by the missed-call cold template. */
+  lastServiceDate?: string | null;
   /** When set (even empty), only attempt cold template if name is in the APPROVED set. Omit to always try cold + server fallback. */
   approvedTemplateNames?: Set<string>;
 }): Promise<CallingSendOneResult> {
-  const phone = String(opts.toPhone || opts.customer.phone || '').trim();
+  const phone = String(opts.toPhone || callingBulkPhone(opts.customer) || opts.customer.phone || '').trim();
   const to = formatPhoneForWhatsApp(phone);
   if (!to || to.length < 10) {
     return { ok: false, error: 'No phone', skipped: true };
@@ -144,12 +159,16 @@ export async function sendCallingWhatsAppOne(opts: {
     return { ok: true, via: 'wa_me' };
   }
 
+  const whenLabel =
+    String(opts.serviceWhenLabel || '').trim() ||
+    callingWhenLabelForTemplate(opts.template, opts.customer.daysSinceService);
   const cold = callingColdTemplateFor(
     opts.template,
     customerName,
     message,
     opts.brand,
-    opts.serviceWhenLabel
+    whenLabel,
+    opts.lastServiceDate ?? opts.customer.lastServiceDate
   );
   const coldName = String(cold?.name || '').trim();
   const approved = opts.approvedTemplateNames;
@@ -181,6 +200,14 @@ export async function sendCallingWhatsAppOne(opts: {
       : null;
   const inboundAt = await fetchLastInboundAt(to, supabase);
   const windowClosed = isCustomerServiceWindowClosed(inboundAt);
+  if (windowClosed && callingColdTemplateNeedsOpenWindow(opts.template)) {
+    return {
+      ok: false,
+      error:
+        '24h window closed — this message type has no matching cold template. Ask the customer to message first, or send Filter due / Service due.',
+      needsWindowOrTemplate: true,
+    };
+  }
 
   const result = await sendAdminWhatsAppTextWithOptionalTemplate({
     to,

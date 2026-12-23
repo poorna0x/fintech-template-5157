@@ -24,6 +24,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import {
   buildCallingBulkMessage,
+  callingBulkPhone,
   loadApprovedWhatsAppTemplateNameSet,
   resolveCallingBulkBrand,
   sendCallingWhatsAppOne,
@@ -34,9 +35,9 @@ import {
 import {
   buildCallingWhatsAppMessage,
   callingContextFromCustomer,
+  callingWhenLabelForTemplate,
   CALLING_WA_TEMPLATE_META,
   CALLING_WA_TEMPLATE_ORDER,
-  suggestCallingFilterDue,
   type CallingWhatsAppTemplate,
 } from '@/lib/calling-whatsapp-templates';
 import { getDocumentBrandLabel } from '@/lib/service-brands';
@@ -109,7 +110,7 @@ export default function CallingBulkWhatsAppDialog({
   }, [open, sample, template, brandMode, draftTouched, defaultTemplate]);
 
   const selectableWithPhone = useMemo(
-    () => customers.filter((c) => String(c.phone || '').replace(/\D/g, '').length >= 10),
+    () => customers.filter((c) => callingBulkPhone(c).replace(/\D/g, '').length >= 10),
     [customers]
   );
 
@@ -160,7 +161,8 @@ export default function CallingBulkWhatsAppDialog({
 
       const customer = customers[i];
 
-      const phoneDigits = String(customer.phone || '').replace(/\D/g, '');
+      const sendPhone = callingBulkPhone(customer);
+      const phoneDigits = sendPhone.replace(/\D/g, '');
       if (phoneDigits.length < 10) {
         patchRow(customer.id, { status: 'skipped', detail: 'No phone' });
         continue;
@@ -185,15 +187,14 @@ export default function CallingBulkWhatsAppDialog({
 
       const result = await sendCallingWhatsAppOne({
         customer,
+        toPhone: sendPhone,
         message,
         template,
         brand,
         deliveryMode: cloudApiOn ? 'api' : 'wa_me',
         approvedTemplateNames: approvedNames,
-        serviceWhenLabel:
-          template === 'filter_due'
-            ? suggestCallingFilterDue(customer.daysSinceService).whenLabel
-            : undefined,
+        serviceWhenLabel: callingWhenLabelForTemplate(template, customer.daysSinceService) || undefined,
+        lastServiceDate: customer.lastServiceDate,
       });
       if (!result.ok) {
         patchRow(customer.id, {
@@ -202,13 +203,22 @@ export default function CallingBulkWhatsAppDialog({
         });
       } else {
         try {
-          await onRecordSent(customer.id, String(customer.phone || ''), message);
+          await onRecordSent(customer.id, sendPhone, message);
+          const viaLabel =
+            result.via === 'wa_me'
+              ? 'wa.me'
+              : result.usedTemplate
+                ? 'API template'
+                : 'WhatsApp API';
           patchRow(customer.id, {
             status: 'sent',
-            detail: result.usedTemplate ? 'API template' : 'WhatsApp API',
+            detail: viaLabel,
           });
         } catch {
-          patchRow(customer.id, { status: 'failed', detail: 'API ok but history save failed' });
+          patchRow(customer.id, {
+            status: 'failed',
+            detail: result.via === 'wa_me' ? 'wa.me opened but history save failed' : 'API ok but history save failed',
+          });
         }
       }
 
@@ -230,7 +240,11 @@ export default function CallingBulkWhatsAppDialog({
         } else if (failed > 0) {
           toast.message(`Bulk finished — ${sent} sent, ${failed} failed, ${skipped} skipped`);
         } else {
-          toast.success(`Bulk finished — ${sent} sent via WhatsApp API`);
+          toast.success(
+            cloudApiOn
+              ? `Bulk finished — ${sent} sent via WhatsApp API`
+              : `Bulk finished — ${sent} opened via wa.me`
+          );
         }
         return latest;
       });
@@ -294,15 +308,16 @@ export default function CallingBulkWhatsAppDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <WhatsAppIcon className="w-5 h-5 text-green-600" />
-            Bulk WhatsApp API
+            {cloudApiOn ? 'Bulk WhatsApp' : 'Bulk WhatsApp (wa.me)'}
           </DialogTitle>
           <DialogDescription>
-            Sends one-by-one on the business WhatsApp line to {customers.length} selected
-            customer{customers.length === 1 ? '' : 's'}
+            {cloudApiOn
+              ? `Sends one-by-one on the business WhatsApp line to ${customers.length} selected customer${customers.length === 1 ? '' : 's'}`
+              : `Cloud API is off — opens phone WhatsApp (wa.me) for ${customers.length} selected customer${customers.length === 1 ? '' : 's'}`}
             {selectableWithPhone.length < customers.length
               ? ` (${customers.length - selectableWithPhone.length} missing phone)`
               : ''}
-            . No personal wa.me.
+            .
           </DialogDescription>
         </DialogHeader>
 
@@ -334,7 +349,7 @@ export default function CallingBulkWhatsAppDialog({
                         {String(c.fullName || c.name || 'Customer')}
                       </span>
                       <span className="text-[11px] text-muted-foreground shrink-0 tabular-nums">
-                        {String(c.phone || '').replace(/\D/g, '').slice(-10) || 'no phone'}
+                        {callingBulkPhone(c).replace(/\D/g, '').slice(-10) || 'no phone'}
                       </span>
                     </div>
                   ))}
@@ -487,7 +502,7 @@ export default function CallingBulkWhatsAppDialog({
                 disabled={!customers.length}
               >
                 <Send className="w-4 h-4 mr-2" />
-                Start WhatsApp API bulk
+                {cloudApiOn ? 'Start WhatsApp bulk' : 'Start wa.me bulk'}
               </Button>
             </>
           ) : (

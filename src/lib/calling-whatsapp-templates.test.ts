@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   callingColdTemplateFor,
+  callingColdTemplateNeedsOpenWindow,
+  callingServiceDueWhenLabel,
   suggestCallingFilterDue,
 } from './calling-whatsapp-templates';
 
@@ -22,5 +24,43 @@ describe('calling filter due', () => {
     );
     expect(cold.name).toBe('filter_due_notice_hro_v1');
     expect(cold.bodyParams).toEqual(['Anil', 'prefilter replacement']);
+  });
+});
+
+describe('calling service due and missed call cold params', () => {
+  it('uses last-service age for service-due {{2}}, never an upcoming visit', () => {
+    expect(callingServiceDueWhenLabel(100)).toBe('3 months since last service');
+    expect(callingServiceDueWhenLabel(null)).toBe('your RO service');
+    const cold = callingColdTemplateFor('service_due', 'Anil', '', 'hydrogenro');
+    expect(cold.bodyParams[1]).toBe('your RO service');
+    expect(cold.bodyParams[1]).not.toBe('your upcoming visit');
+    const withAge = callingColdTemplateFor(
+      'service_due',
+      'Anil',
+      '',
+      'hydrogenro',
+      callingServiceDueWhenLabel(100)
+    );
+    expect(withAge.bodyParams).toEqual(['Anil', '3 months since last service']);
+  });
+
+  it('passes the last service date into the missed-call cold template', () => {
+    const cold = callingColdTemplateFor(
+      'missed_call',
+      'Anil',
+      '',
+      'hydrogenro',
+      undefined,
+      '2026-03-12T10:00:00.000Z'
+    );
+    expect(cold.bodyParams[1]).toMatch(/12 Mar 2026/);
+    expect(cold.bodyParams[1]).not.toBe('not on file yet');
+  });
+
+  it('treats general, website, and custom as needing an open 24h window', () => {
+    expect(callingColdTemplateNeedsOpenWindow('contact')).toBe(true);
+    expect(callingColdTemplateNeedsOpenWindow('website')).toBe(true);
+    expect(callingColdTemplateNeedsOpenWindow('custom')).toBe(true);
+    expect(callingColdTemplateNeedsOpenWindow('filter_due')).toBe(false);
   });
 });
