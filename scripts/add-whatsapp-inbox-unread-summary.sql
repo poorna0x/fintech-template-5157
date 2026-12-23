@@ -1,6 +1,7 @@
 -- Team-wide WhatsApp unread totals for Tools / header (any admin device).
 -- Unread messages + distinct unread chats (phones with inbound after read watermark).
--- Safe to re-run.
+-- Messages replied to or marked read from the notification are excluded.
+-- Safe to re-run. Requires scripts/add-whatsapp-notification-acks.sql.
 
 CREATE OR REPLACE FUNCTION public.whatsapp_inbox_unread_summary()
 RETURNS jsonb
@@ -22,13 +23,19 @@ BEGIN
   WITH inbound AS (
     SELECT
       regexp_replace(coalesce(m.phone_e164, ''), '\D', '', 'g') AS phone,
-      m.created_at
+      m.created_at,
+      m.wa_message_id
     FROM public.whatsapp_messages m
     WHERE m.direction = 'inbound'
       AND m.created_at > v_since
       AND coalesce(m.phone_e164, '') <> ''
       AND coalesce(m.template_name, '') <> 'crm_bot_flow'
       AND lower(trim(coalesce(m.body, ''))) <> 'book now'
+      AND NOT EXISTS (
+        SELECT 1
+        FROM public.whatsapp_notification_acks a
+        WHERE a.wa_message_id = m.wa_message_id
+      )
   ),
   counted AS (
     SELECT

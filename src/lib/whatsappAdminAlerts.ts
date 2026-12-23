@@ -14,6 +14,7 @@ import {
   applyWhatsAppUnreadSummary,
   inboxListRangeKey,
   isBotFlowAdminAlertSkip,
+  isWhatsAppNotificationAcked,
   isWhatsAppThreadUnread,
   loadWhatsAppReadMap,
   patchThreadFromMessage,
@@ -28,6 +29,7 @@ import {
   dispatchWhatsAppUnreadChanged,
   isViewingWhatsAppPhone,
   startWhatsAppViewingPresence,
+  syncWhatsAppNotificationStateOnOpen,
 } from '@/lib/whatsappInboxActivity';
 import { playWhatsAppAlertSound } from '@/lib/whatsappAlertSound';
 import {
@@ -225,6 +227,7 @@ function handleInboundInsert(row: Partial<WhatsAppMessageRow> | null): void {
   if (!row?.id || !row.phone_e164) return;
   if (row.direction !== 'inbound') return;
   if (!rememberMessageId(row.id)) return;
+  if (isWhatsAppNotificationAcked(row.wa_message_id)) return;
 
   const phone = normalizePhone(row.phone_e164);
   if (shouldSuppressAlert(phone)) {
@@ -304,6 +307,7 @@ export function startWhatsAppAdminAlerts(): () => void {
     .subscribe();
 
   hydrateFromServer(true);
+  void syncWhatsAppNotificationStateOnOpen();
 
   const onVisibility = () => {
     if (document.visibilityState === 'hidden') {
@@ -312,6 +316,9 @@ export function startWhatsAppAdminAlerts(): () => void {
     }
     const awayMs = hiddenAt ? Date.now() - hiddenAt : 0;
     hiddenAt = 0;
+    // Reply / Mark as read from the tray happens while the app is closed.
+    // Re-check handled messages so only unreplied alerts and counts remain.
+    void syncWhatsAppNotificationStateOnOpen();
     // A real return catches messages missed in the background. A quick flicker
     // stays on the 2-minute recount cap; the live insert still bumps the badge.
     scheduleHydrate(400, awayMs > 5_000);

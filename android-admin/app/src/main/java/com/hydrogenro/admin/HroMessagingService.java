@@ -80,7 +80,12 @@ public class HroMessagingService extends com.capacitorjs.plugins.pushnotificatio
         if ("whatsapp_tray_clear".equals(data.get("type"))) {
             String phone = data.get("phone");
             if (phone == null || phone.isEmpty()) phone = data.get("phone_e164");
-            DevicePrefsPlugin.clearWhatsAppTrayNotification(getApplicationContext(), phone);
+            String waMessageId = data.get("waMessageId");
+            if (waMessageId != null && !waMessageId.trim().isEmpty()) {
+                DevicePrefsPlugin.clearWhatsAppTrayMessage(getApplicationContext(), phone, waMessageId);
+            } else {
+                DevicePrefsPlugin.clearWhatsAppTrayNotification(getApplicationContext(), phone);
+            }
             return;
         }
         if ("whatsapp_inbound".equals(data.get("type"))) {

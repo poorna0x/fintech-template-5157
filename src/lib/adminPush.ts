@@ -10,7 +10,11 @@ import { supabase } from '@/lib/supabase';
 import { deliverAdminPushDeepLink } from '@/lib/adminPushDeepLink';
 import { registrationDeviceName } from '@/lib/deviceTracker';
 import { getNativeDeviceLabel, syncDevicePrefsToNative } from '@/lib/devicePrefs';
-import { dismissWhatsAppTrayForPhone } from '@/lib/whatsappInbox';
+import {
+  dismissWhatsAppTrayForMessage,
+  dismissWhatsAppTrayForPhone,
+  isWhatsAppNotificationAcked,
+} from '@/lib/whatsappInbox';
 import { isViewingWhatsAppPhone } from '@/lib/whatsappInboxActivity';
 import { getFirebaseApp, isFirebaseConfigured, firebaseWebConfig } from '@/lib/firebase';
 import { ensureAdminServiceWorker, isPWAMode } from '@/lib/pwa';
@@ -281,12 +285,21 @@ async function attachWebForegroundListener(): Promise<void> {
       const type = String(data.type || '').trim();
       if (type === 'whatsapp_tray_clear') {
         const inbound = String(data.phone || data.phone_e164 || '').replace(/\D/g, '');
-        if (inbound) dismissWhatsAppTrayForPhone(inbound);
+        const waMessageId = String(data.waMessageId || '').trim();
+        if (inbound && waMessageId) dismissWhatsAppTrayForMessage(inbound, waMessageId);
+        else if (inbound) dismissWhatsAppTrayForPhone(inbound);
         return;
       }
       if (type === 'whatsapp_inbound') {
         const inbound = String(data.phone || data.phone_e164 || '').replace(/\D/g, '');
-        if (inbound) dismissWhatsAppTrayForPhone(inbound);
+        const waMessageId = String(data.waMessageId || '').trim();
+        if (waMessageId && isWhatsAppNotificationAcked(waMessageId)) {
+          if (inbound) dismissWhatsAppTrayForMessage(inbound, waMessageId);
+          return;
+        }
+        // Foreground uses the on-screen toast. Drop only this message's tray item.
+        if (inbound && waMessageId) dismissWhatsAppTrayForMessage(inbound, waMessageId);
+        else if (inbound) dismissWhatsAppTrayForPhone(inbound);
         if (isViewingWhatsAppPhone(inbound)) return;
       }
       // Foreground: show a system notification so admins still notice.
@@ -504,13 +517,21 @@ export async function registerAdminPushToken(): Promise<void> {
         const type = String(data.type || '').trim();
         if (type === 'whatsapp_tray_clear') {
           const inbound = String(data.phone || data.phone_e164 || '').replace(/\D/g, '');
-          if (inbound) dismissWhatsAppTrayForPhone(inbound);
+          const waMessageId = String(data.waMessageId || '').trim();
+          if (inbound && waMessageId) dismissWhatsAppTrayForMessage(inbound, waMessageId);
+          else if (inbound) dismissWhatsAppTrayForPhone(inbound);
           return;
         }
         if (type === 'whatsapp_inbound') {
           const inbound = String(data.phone || data.phone_e164 || '').replace(/\D/g, '');
-          // App is in the foreground — on-screen toast is enough; drop tray.
-          if (inbound) dismissWhatsAppTrayForPhone(inbound);
+          const waMessageId = String(data.waMessageId || '').trim();
+          if (waMessageId && isWhatsAppNotificationAcked(waMessageId)) {
+            if (inbound) dismissWhatsAppTrayForMessage(inbound, waMessageId);
+            return;
+          }
+          // App is in the foreground — on-screen toast is enough; drop only this tray item.
+          if (inbound && waMessageId) dismissWhatsAppTrayForMessage(inbound, waMessageId);
+          else if (inbound) dismissWhatsAppTrayForPhone(inbound);
           if (isViewingWhatsAppPhone(inbound)) return;
         }
         if (

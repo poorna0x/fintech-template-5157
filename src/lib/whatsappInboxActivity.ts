@@ -5,9 +5,13 @@ import {
   setNativeViewingWhatsAppPhone,
 } from '@/lib/devicePrefs';
 import {
+  dismissWhatsAppTrayForMessage,
   dismissWhatsAppTrayForPhone,
   dismissWhatsAppTraysFromReadMap,
   fetchWhatsAppInboxReadMap,
+  fetchWhatsAppInboxUnreadSummary,
+  applyWhatsAppUnreadSummary,
+  fetchWhatsAppNotificationAcks,
   mergeWhatsAppReadMap,
   resolveWhatsAppUnreadChatCount,
 } from '@/lib/whatsappInbox';
@@ -86,6 +90,28 @@ export function isViewingWhatsAppPhone(phone: string | null | undefined): boolea
   return Boolean(activity.open && phonesMatchWhatsApp(activity.selectedPhone, phone));
 }
 
+/**
+ * App opened after notification Reply / Mark as read.
+ * Drop only those message alerts. Unreplied messages stay in the tray and unread count.
+ */
+export async function syncWhatsAppNotificationStateOnOpen(): Promise<void> {
+  const [remote, acks, summary] = await Promise.all([
+    fetchWhatsAppInboxReadMap(supabase, { sinceHours: 24, force: true }),
+    fetchWhatsAppNotificationAcks(supabase, { sinceHours: 48 }),
+    fetchWhatsAppInboxUnreadSummary(supabase),
+  ]);
+  if (Object.keys(remote).length) {
+    const map = mergeWhatsAppReadMap(remote);
+    dismissWhatsAppTraysFromReadMap(map);
+  }
+  for (const ack of acks) {
+    dismissWhatsAppTrayForMessage(ack.phone_e164, ack.wa_message_id);
+  }
+  if (summary) {
+    dispatchWhatsAppUnreadChanged(applyWhatsAppUnreadSummary(summary), summary.chats);
+  }
+}
+
 /** Home / other tab: this admin should still get the next WhatsApp push. */
 export function startWhatsAppViewingPresence(): () => void {
   if (pauseListenerAttached) return () => {};
@@ -120,11 +146,7 @@ export function startWhatsAppViewingPresence(): () => void {
             return;
           }
           void syncViewingWhatsAppPresence(viewingPhoneFromActivity());
-          void fetchWhatsAppInboxReadMap(supabase, { sinceHours: 24, force: true }).then((remote) => {
-            if (!Object.keys(remote).length) return;
-            const map = mergeWhatsAppReadMap(remote);
-            dismissWhatsAppTraysFromReadMap(map);
-          });
+          void syncWhatsAppNotificationStateOnOpen();
         });
       } catch {
         /* old APK */

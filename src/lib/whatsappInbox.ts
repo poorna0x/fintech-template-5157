@@ -159,6 +159,57 @@ export function whatsAppInboundNotificationTag(phoneE164: string): string {
   return phone ? `wa_inbound_${phone}` : 'whatsapp_inbound';
 }
 
+/** Per-message tray tag. Must match admin-whatsapp-inbound-push. */
+export function whatsAppInboundMessageNotificationTag(
+  phoneE164: string,
+  waMessageId?: string | null
+): string {
+  const phoneTag = whatsAppInboundNotificationTag(phoneE164);
+  const id = String(waMessageId || '')
+    .replace(/\W/g, '')
+    .slice(-20);
+  if (!id || phoneTag === 'whatsapp_inbound') return phoneTag;
+  return `${phoneTag}_${id}`;
+}
+
+const ackedWhatsAppMessageIds = new Set<string>();
+
+export function rememberWhatsAppNotificationAck(waMessageId: string | null | undefined): void {
+  const id = String(waMessageId || '').trim();
+  if (id) ackedWhatsAppMessageIds.add(id);
+}
+
+export function isWhatsAppNotificationAcked(waMessageId: string | null | undefined): boolean {
+  const id = String(waMessageId || '').trim();
+  return Boolean(id) && ackedWhatsAppMessageIds.has(id);
+}
+
+/** Recent notification Reply / Mark as read ids, so app open can drop only those alerts. */
+export async function fetchWhatsAppNotificationAcks(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabaseClient: { from: (table: string) => any },
+  opts?: { sinceHours?: number }
+): Promise<Array<{ wa_message_id: string; phone_e164: string }>> {
+  const sinceHours = opts?.sinceHours && opts.sinceHours > 0 ? opts.sinceHours : 48;
+  const since = new Date(Date.now() - sinceHours * 60 * 60 * 1000).toISOString();
+  const { data, error } = await supabaseClient
+    .from('whatsapp_notification_acks')
+    .select('wa_message_id, phone_e164')
+    .gte('acked_at', since)
+    .order('acked_at', { ascending: false })
+    .limit(200);
+  if (error) return [];
+  const rows: Array<{ wa_message_id: string; phone_e164: string }> = [];
+  for (const row of data || []) {
+    const wa = String(row.wa_message_id || '').trim();
+    const phone = String(row.phone_e164 || '').replace(/\D/g, '');
+    if (!wa || !phone) continue;
+    rememberWhatsAppNotificationAck(wa);
+    rows.push({ wa_message_id: wa, phone_e164: phone });
+  }
+  return rows;
+}
+
 function emitWhatsAppReadSync(): void {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(new Event(WA_INBOX_READ_SYNC_EVENT));
@@ -183,6 +234,23 @@ export function shouldDismissWhatsAppTrayForRead(phoneE164: string, readAt: stri
   if (!Number.isFinite(readMs) || !Number.isFinite(inboundMs)) return true;
   // 2s skew: mark-read vs Realtime patch ordering can differ by a few ms.
   return readMs + 2000 >= inboundMs;
+}
+
+/** Cancel one message alert. Other unreplied alerts for this chat stay. */
+export function dismissWhatsAppTrayForMessage(
+  phoneE164: string,
+  waMessageId: string | null | undefined
+): void {
+  const phone = String(phoneE164 || '').replace(/\D/g, '');
+  const id = String(waMessageId || '').trim();
+  if (!phone || !id) return;
+  rememberWhatsAppNotificationAck(id);
+  void clearNativeWhatsAppTrayNotification(phone, id);
+  if (phone.length === 10) {
+    void clearNativeWhatsAppTrayNotification(`91${phone}`, id);
+  } else if (phone.length >= 12 && phone.startsWith('91')) {
+    void clearNativeWhatsAppTrayNotification(phone.slice(-10), id);
+  }
 }
 
 /** Cancel native tray for this phone (always — used on explicit Realtime read events). */
@@ -458,13 +526,18 @@ export function saveWhatsAppUnreadCounts(counts: Record<string, number>): void {
 
 /** Inbound messages after the thread's read watermark (or all listed if never read). */
 export function countInboundUnreadInMessages(
-  messages: Pick<WhatsAppMessageRow, 'direction' | 'created_at' | 'msg_type' | 'template_name' | 'body'>[],
+  messages: Array<
+    Pick<WhatsAppMessageRow, 'direction' | 'created_at' | 'msg_type' | 'template_name' | 'body'> & {
+      wa_message_id?: string | null;
+    }
+  >,
   readAt: string | null | undefined
 ): number {
   const readMs = readAt ? new Date(readAt).getTime() : 0;
   let n = 0;
   for (const m of messages) {
     if (!isUnreadCountableInbound(m)) continue;
+    if (isWhatsAppNotificationAcked(m.wa_message_id)) continue;
     const t = new Date(m.created_at).getTime();
     if (!Number.isFinite(t)) continue;
     if (readMs && t <= readMs) continue;
@@ -635,7 +708,7 @@ export async function fetchWhatsAppUnreadMessageCounts(
 
   const { data, error } = await supabaseClient
     .from('whatsapp_messages')
-    .select('phone_e164, created_at, direction, msg_type, template_name, body')
+    .select('phone_e164, created_at, direction, msg_type, template_name, body, wa_message_id')
     .in('phone_e164', phones)
     .eq('direction', 'inbound')
     .gt('created_at', new Date(sinceMs).toISOString())
@@ -651,6 +724,7 @@ export async function fetchWhatsAppUnreadMessageCounts(
     const phone = String(row.phone_e164 || '').replace(/\D/g, '');
     if (!phone || !(phone in counts)) continue;
     if (!isUnreadCountableInbound(row)) continue;
+    if (isWhatsAppNotificationAcked(row.wa_message_id)) continue;
     const readAt = readMap[phone];
     const createdMs = new Date(row.created_at).getTime();
     if (!Number.isFinite(createdMs)) continue;

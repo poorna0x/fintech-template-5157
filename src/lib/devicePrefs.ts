@@ -33,7 +33,7 @@ interface DevicePrefsPlugin {
   }>;
   getDeviceLabel(): Promise<{ label: string }>;
   setViewingWhatsAppPhone(options: { phone: string }): Promise<void>;
-  clearWhatsAppTrayNotification(options: { phone: string }): Promise<void>;
+  clearWhatsAppTrayNotification(options: { phone: string; waMessageId?: string }): Promise<void>;
   getWhatsAppOpenMode(): Promise<{ mode: string }>;
   setWhatsAppOpenMode(options: { mode: 'business' | 'all' }): Promise<{ mode: string }>;
 }
@@ -108,13 +108,18 @@ export async function setNativeViewingWhatsAppPhone(
 
 /** Dismiss Admin APK tray notification for a WhatsApp thread (tag wa_inbound_{phone}). */
 export async function clearNativeWhatsAppTrayNotification(
-  phone: string | null | undefined
+  phone: string | null | undefined,
+  waMessageId?: string | null
 ): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
   const digits = String(phone || '').replace(/\D/g, '');
   if (!digits) return;
+  const messageId = String(waMessageId || '').trim();
   try {
-    await DevicePrefs.clearWhatsAppTrayNotification({ phone: digits });
+    await DevicePrefs.clearWhatsAppTrayNotification({
+      phone: digits,
+      ...(messageId ? { waMessageId: messageId } : {}),
+    });
   } catch {
     /* old APK until updated */
   }

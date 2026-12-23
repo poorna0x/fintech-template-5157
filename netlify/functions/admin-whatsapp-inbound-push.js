@@ -137,20 +137,23 @@ async function pushWhatsAppInboundToAdmins(db, details) {
  * (desktop / another phone). No notification payload — otherwise Android would
  * post a new shade item instead of clearing.
  */
-async function pushWhatsAppTrayClearToAdmins(db, phoneE164) {
+async function pushWhatsAppTrayClearToAdmins(db, phoneE164, waMessageId) {
   const phone = String(phoneE164 || '').replace(/\D/g, '');
   if (!phone) return { sent: 0, reason: 'no_phone' };
 
   const tokens = await getAdminFcmTokens(db, 'whatsapp_inbound');
   if (tokens.length === 0) return { sent: 0, reason: 'no_tokens' };
 
+  const waId = String(waMessageId || '').trim();
+  const tagId = waId.replace(/\W/g, '').slice(-20);
   const messaging = await getMessaging(db);
   const res = await sendAdminMulticast(db, messaging, {
     tokens,
     data: {
       type: 'whatsapp_tray_clear',
       phone,
-      tag: `wa_inbound_${phone}`,
+      tag: tagId ? `wa_inbound_${phone}_${tagId}` : `wa_inbound_${phone}`,
+      ...(waId ? { waMessageId: waId } : {}),
     },
     android: { priority: 'high' },
   });

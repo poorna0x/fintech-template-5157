@@ -101,7 +101,7 @@ public class WhatsAppInboundReceiver extends BroadcastReceiver {
 
         if (token != null && !token.isEmpty() && actionUrl != null && !actionUrl.isEmpty()) {
             builder.addAction(replyAction(context, notificationId, token, actionUrl, title, body, tag, phone, waMessageId));
-            builder.addAction(readAction(context, notificationId, token, actionUrl, tag, phone));
+            builder.addAction(readAction(context, notificationId, token, actionUrl, tag, phone, waMessageId));
         }
 
         try {
@@ -147,9 +147,11 @@ public class WhatsAppInboundReceiver extends BroadcastReceiver {
         String token,
         String actionUrl,
         String tag,
-        String phone
+        String phone,
+        String waMessageId
     ) {
-        Intent intent = baseIntent(context, ACTION_READ, notificationId, token, actionUrl, tag, phone);
+        Intent intent = baseIntent(context, ACTION_READ, notificationId, token, actionUrl, tag, phone)
+            .putExtra(EXTRA_WA_MESSAGE_ID, waMessageId != null ? waMessageId : "");
         PendingIntent pending = PendingIntent.getBroadcast(
             context,
             notificationId ^ 0x52,
@@ -191,8 +193,10 @@ public class WhatsAppInboundReceiver extends BroadcastReceiver {
         String actionUrl = intent.getStringExtra(EXTRA_ACTION_URL);
         String tag = intent.getStringExtra(EXTRA_TAG);
         String phone = intent.getStringExtra(EXTRA_PHONE);
+        String waMessageId = intent.getStringExtra(EXTRA_WA_MESSAGE_ID);
         int notificationId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, 0);
         if (token == null || actionUrl == null) return;
+        if (waMessageId == null || waMessageId.trim().isEmpty()) return;
 
         String reply = "";
         if (ACTION_REPLY.equals(action)) {
@@ -216,6 +220,7 @@ public class WhatsAppInboundReceiver extends BroadcastReceiver {
                 JSONObject payload = new JSONObject();
                 payload.put("token", token);
                 payload.put("action", isReply ? "reply" : "read");
+                payload.put("waMessageId", waMessageId);
                 if (isReply) payload.put("reply", replyFinal);
                 conn = (HttpURLConnection) new URL(actionUrl).openConnection();
                 conn.setRequestMethod("POST");
@@ -240,10 +245,14 @@ public class WhatsAppInboundReceiver extends BroadcastReceiver {
             }
 
             if (ok) {
-                if (phone != null) DevicePrefsPlugin.clearWhatsAppTrayNotification(context, phone);
+                if (phone != null) {
+                    DevicePrefsPlugin.clearWhatsAppTrayMessage(context, phone, waMessageId);
+                } else {
+                    NotificationManagerCompat.from(context).cancel(tag, notificationId);
+                }
                 showStatus(
                     context,
-                    tag,
+                    statusTag(phone),
                     notificationId,
                     isReply ? "Reply sent" : "Marked as read",
                     true
@@ -253,6 +262,11 @@ public class WhatsAppInboundReceiver extends BroadcastReceiver {
             }
             pending.finish();
         }).start();
+    }
+
+    private static String statusTag(String phone) {
+        String digits = phone == null ? "" : phone.replaceAll("\\D", "");
+        return digits.isEmpty() ? "wa_status" : "wa_status_" + digits;
     }
 
     private static void showStatus(

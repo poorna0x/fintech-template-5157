@@ -133,6 +133,54 @@ public class DevicePrefsPlugin extends Plugin {
         }
     }
 
+    static String whatsAppMessageTrayTag(String phoneDigits, String waMessageId) {
+        String phoneTag = whatsAppTrayTag(phoneDigits);
+        String id = waMessageId == null ? "" : waMessageId.replaceAll("\\W", "");
+        if (id.length() > 20) id = id.substring(id.length() - 20);
+        if (id.isEmpty() || "whatsapp_inbound".equals(phoneTag)) return phoneTag;
+        return phoneTag + "_" + id;
+    }
+
+    /** Cancel one WhatsApp message alert. Other unreplied alerts for the chat stay. */
+    static void clearWhatsAppTrayMessage(Context context, String phoneDigits, String waMessageId) {
+        String digits = phoneDigits == null ? "" : phoneDigits.replaceAll("\\D", "");
+        String id = waMessageId == null ? "" : waMessageId.trim();
+        if (digits.isEmpty() || id.isEmpty()) {
+            clearWhatsAppTrayNotification(context, digits);
+            return;
+        }
+        java.util.LinkedHashSet<String> variants = phoneVariants(digits);
+        try {
+            NotificationManagerCompat nm = NotificationManagerCompat.from(context);
+            int notifId = Math.abs(id.hashCode());
+            for (String v : variants) {
+                String tag = whatsAppMessageTrayTag(v, id);
+                nm.cancel(tag, notifId);
+                nm.cancel(tag, Math.abs(tag.hashCode()));
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                NotificationManager sys = context.getSystemService(NotificationManager.class);
+                if (sys != null) {
+                    StatusBarNotification[] active = sys.getActiveNotifications();
+                    if (active != null) {
+                        for (StatusBarNotification sbn : active) {
+                            String tag = sbn.getTag();
+                            if (tag == null || !tag.startsWith("wa_inbound_")) continue;
+                            for (String v : variants) {
+                                if (tag.equals(whatsAppMessageTrayTag(v, id))) {
+                                    nm.cancel(tag, sbn.getId());
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+            /* notifications disabled */
+        }
+    }
+
     /** True when this Admin APK is already open on that WhatsApp thread. */
     static boolean isViewingWhatsAppPhone(Context context, String inboundPhone) {
         String viewing = viewingWhatsAppPhone(context);
@@ -189,7 +237,12 @@ public class DevicePrefsPlugin extends Plugin {
     @PluginMethod
     public void clearWhatsAppTrayNotification(PluginCall call) {
         String phone = call.getString("phone", "");
-        clearWhatsAppTrayNotification(getContext(), phone);
+        String waMessageId = call.getString("waMessageId", "");
+        if (waMessageId != null && !waMessageId.trim().isEmpty()) {
+            clearWhatsAppTrayMessage(getContext(), phone, waMessageId);
+        } else {
+            clearWhatsAppTrayNotification(getContext(), phone);
+        }
         call.resolve();
     }
 
