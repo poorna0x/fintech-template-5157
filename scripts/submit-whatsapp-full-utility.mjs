@@ -1197,30 +1197,23 @@ function buildServiceDueLetterV4Templates() {
 
 const SERVICE_DUE_LETTER_V4_TEMPLATES = buildServiceDueLetterV4Templates();
 
-/** Calling water-filter reminder — Book now creates the next-day job. */
+/** Calling purifier-service reminder — one copy for 6-month and 1-year customers. */
 function buildWaterFilterServiceTemplates() {
   const out = [];
   for (const [suffix, b] of Object.entries(LETTER_BRANDS)) {
-    for (const period of ['6m', '1y']) {
-      const age = period === '1y' ? '1 year' : '6 months';
-      const detail =
-        period === '1y'
-          ? '💧 For safe drinking water, your water filter needs a service once a year. Filters and the membrane work every day, and yearly service keeps the water clean.'
-          : '💧 A 6-month checkup helps keep your drinking water safe. It is a good time to check filters, flow, and taste before the yearly full service.';
-      out.push({
-        name: `svc_wf_service_${period}_${suffix}_v1`,
-        body: [
-          'Hi {{1}} 👋',
-          '',
-          `This is ${b.label}. It has been about ${age} since your last water filter service.`,
-          '',
-          detail,
-          '',
-          '✨ Ready for clean, safe drinking water? Tap Book now and we will book your water filter service.',
-        ].join('\n'),
-        examples: ['Rahul'],
-      });
-    }
+    out.push({
+      name: `svc_wf_service_${suffix}_v2`,
+      body: [
+        'Hi {{1}} 👋',
+        '',
+        `This is ${b.label}. Your purifier service is due.`,
+        '',
+        '💧 Regular service keeps your drinking water clean and safe. Filters and the membrane work every day, so a timely service keeps the water fresh.',
+        '',
+        '✨ Ready for clean, safe drinking water? Tap Book now and we will book your purifier service.',
+      ].join('\n'),
+      examples: ['Rahul'],
+    });
   }
   return out;
 }

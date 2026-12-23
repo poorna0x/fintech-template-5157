@@ -1395,7 +1395,7 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
                 ) : (
                   <p className="mt-1.5 text-[11px] text-muted-foreground">
                     Tick customers, or Match this filter, then Bulk WA. One customer: the green
-                    WhatsApp button. Sends the water filter service reminder with Book now.
+                    WhatsApp button. Sends the purifier service due reminder with Book now.
                   </p>
                 )}
               </div>

@@ -13,7 +13,7 @@ const { loadBookingLeaveDateSet } = require('./booking-leave-dates');
 
 const CUSTOMER_SELECT =
   'id,customer_id,full_name,phone,alternate_phone,address,location,visible_address,brand,model,service_type';
-const JOB_DESCRIPTION = 'Water filter service booked from WhatsApp';
+const JOB_DESCRIPTION = 'Purifier service booked from WhatsApp';
 const REMINDER_LOOKBACK_MS = 48 * 60 * 60 * 1000;
 const OPEN_JOB_STATUSES = ['PENDING', 'ASSIGNED', 'EN_ROUTE', 'IN_PROGRESS', 'RESCHEDULED', 'FOLLOW_UP'];
 
@@ -59,6 +59,7 @@ function isServiceReminderBody(body) {
   if (text.includes('svc_wf_service_')) return true;
   if (!text.includes('book now')) return false;
   return (
+    text.includes('purifier service') ||
     text.includes('water filter service') ||
     text.includes('last ro service') ||
     text.includes('since your last')
@@ -332,7 +333,7 @@ async function handleServiceReminderBookNow(ctx) {
       accessToken,
       phoneNumberId,
       to: phone,
-      text: 'We could not book the water filter service just now. Please call us and we will book it for you.',
+      text: 'We could not book the purifier service just now. Please call us and we will book it for you.',
     });
     return { handled: true };
   }
@@ -355,7 +356,7 @@ async function handleServiceReminderBookNow(ctx) {
   const visit = formatVisitDate(created.job?.scheduled_date || dateIso);
   const needsAddress = !String(customer.visible_address || '').trim();
   const lines = [
-    `✅ Your water filter service is booked for ${visit}.`,
+    `✅ Your purifier service is booked for ${visit}.`,
     jobNumber ? `Job number: ${jobNumber}` : null,
     needsAddress ? 'Please share your address or Google Maps location on this chat.' : null,
   ].filter(Boolean);

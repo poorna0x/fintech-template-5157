@@ -35,7 +35,6 @@ import {
 import {
   buildCallingWhatsAppMessage,
   callingContextFromCustomer,
-  waterFilterReminderPeriod,
   type CallingWhatsAppTemplate,
 } from '@/lib/calling-whatsapp-templates';
 import { getDocumentBrandLabel } from '@/lib/service-brands';
@@ -85,16 +84,6 @@ export default function CallingBulkWhatsAppDialog({
 
   const previewBrandLabel =
     brandMode === 'auto' ? 'Auto per customer' : getDocumentBrandLabel(brandMode);
-
-  const periodCounts = useMemo(() => {
-    let sixMonth = 0;
-    let oneYear = 0;
-    for (const customer of customers) {
-      if (waterFilterReminderPeriod(customer.daysSinceService) === '1y') oneYear += 1;
-      else sixMonth += 1;
-    }
-    return { sixMonth, oneYear };
-  }, [customers]);
 
   useEffect(() => {
     if (!open) {
@@ -328,7 +317,7 @@ export default function CallingBulkWhatsAppDialog({
           </DialogTitle>
           <DialogDescription className="break-words">
             {cloudApiOn
-              ? `Sends the water filter reminder with Book now, one by one, to ${customers.length} selected customer${customers.length === 1 ? '' : 's'}.`
+              ? `Sends the purifier service due reminder with Book now, one by one, to ${customers.length} selected customer${customers.length === 1 ? '' : 's'}.`
               : `Cloud API is off — opens phone WhatsApp for ${customers.length} selected customer${customers.length === 1 ? '' : 's'}.`}
             {selectableWithPhone.length < customers.length
               ? ` ${customers.length - selectableWithPhone.length} missing phone.`
@@ -355,37 +344,17 @@ export default function CallingBulkWhatsAppDialog({
             {customers.length > 0 ? (
               <div className="space-y-1.5">
                 <Label>Selected customers ({customers.length})</Label>
-                <p className="text-[11px] text-muted-foreground">
-                  {[
-                    periodCounts.sixMonth
-                      ? `${periodCounts.sixMonth} get the 6-month reminder`
-                      : null,
-                    periodCounts.oneYear
-                      ? `${periodCounts.oneYear} get the 1-year reminder`
-                      : null,
-                  ]
-                    .filter(Boolean)
-                    .join(', ')}
-                </p>
                 <div className="max-h-36 overflow-y-auto rounded-lg border divide-y text-sm sm:max-h-28">
-                  {customers.map((c) => {
-                    const period = waterFilterReminderPeriod(c.daysSinceService);
-                    return (
-                      <div key={c.id} className="flex items-start justify-between gap-2 px-3 py-2">
-                        <span className="min-w-0">
-                          <span className="block truncate font-medium">
-                            {String(c.fullName || c.name || 'Customer')}
-                          </span>
-                          <span className="text-[11px] text-muted-foreground">
-                            {period === '1y' ? '1 year' : '6 months'}
-                          </span>
-                        </span>
-                        <span className="shrink-0 pt-0.5 text-[11px] text-muted-foreground tabular-nums">
-                          {callingBulkPhone(c).replace(/\D/g, '').slice(-10) || 'no phone'}
-                        </span>
-                      </div>
-                    );
-                  })}
+                  {customers.map((c) => (
+                    <div key={c.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                      <span className="min-w-0 truncate font-medium">
+                        {String(c.fullName || c.name || 'Customer')}
+                      </span>
+                      <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+                        {callingBulkPhone(c).replace(/\D/g, '').slice(-10) || 'no phone'}
+                      </span>
+                    </div>
+                  ))}
                 </div>
               </div>
             ) : null}
@@ -424,7 +393,7 @@ export default function CallingBulkWhatsAppDialog({
                 className="min-h-[7.5rem] max-h-[28vh] w-full min-w-0 resize-none text-base leading-relaxed sm:max-h-none sm:min-h-[180px] sm:resize-y sm:text-sm"
               />
               <p className="text-[11px] leading-snug text-muted-foreground">
-                Each customer gets their own name, brand, and 6-month or 1-year water filter reminder, with a Book now button.
+                Each customer gets this same purifier service due reminder, with their name, brand, and a Book now button.
               </p>
               {sample && (
                 <p className="text-xs text-muted-foreground">

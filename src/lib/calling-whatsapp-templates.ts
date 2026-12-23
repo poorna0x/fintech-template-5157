@@ -42,8 +42,8 @@ export const CALLING_WA_TEMPLATE_META: Record<
   { label: string; description: string }
 > = {
   water_filter: {
-    label: 'Water filter service',
-    description: 'Service reminder with Book now',
+    label: 'Purifier service due',
+    description: 'Same reminder for 6-month and 1-year customers, with Book now',
   },
   filter_due: {
     label: 'Filter due',
@@ -157,19 +157,12 @@ function serviceTypeLabel(ctx: CallingMessageContext): string {
   return 'RO service';
 }
 
-/** 1-year copy from about 11 months; otherwise the 6-month reminder. */
-export function waterFilterReminderPeriod(daysSinceService?: number | null): '6m' | '1y' {
-  if (daysSinceService != null && daysSinceService >= 330) return '1y';
-  return '6m';
-}
-
 export function waterFilterServiceColdTemplateName(
   documentBrand: DocumentBrand,
-  daysSinceService?: number | null
+  _daysSinceService?: number | null
 ): string {
-  const period = waterFilterReminderPeriod(daysSinceService);
   const suffix = documentBrand === 'elevenro' ? 'ero' : 'hro';
-  return `svc_wf_service_${period}_${suffix}_v1`;
+  return `svc_wf_service_${suffix}_v2`;
 }
 
 export function buildWaterFilterServiceReminder(
@@ -177,20 +170,14 @@ export function buildWaterFilterServiceReminder(
   documentBrand: DocumentBrand
 ): string {
   const brandName = getDocumentBrandLabel(documentBrand);
-  const period = waterFilterReminderPeriod(ctx.daysSinceService);
-  const age = period === '1y' ? '1 year' : '6 months';
-  const detail =
-    period === '1y'
-      ? '💧 For safe drinking water, your water filter needs a service once a year. Filters and the membrane work every day, and yearly service keeps the water clean.'
-      : '💧 A 6-month checkup helps keep your drinking water safe. It is a good time to check filters, flow, and taste before the yearly full service.';
   return [
     `Hi ${ctx.fullName} 👋`,
     '',
-    `This is ${brandName}. It has been about ${age} since your last water filter service.`,
+    `This is ${brandName}. Your purifier service is due.`,
     '',
-    detail,
+    '💧 Regular service keeps your drinking water clean and safe. Filters and the membrane work every day, so a timely service keeps the water fresh.',
     '',
-    '✨ Ready for clean, safe drinking water? Tap Book now and we will book your water filter service.',
+    '✨ Ready for clean, safe drinking water? Tap Book now and we will book your purifier service.',
   ].join('\n');
 }
 
