@@ -1074,7 +1074,13 @@ async function getCallingPageFallback(
   });
 
   const now = Date.now();
-  const search = (params.search ?? '').trim();
+  const rawSearch = (params.search ?? '').trim();
+  const rawSearchDigits = rawSearch.replace(/\D/g, '');
+  const search =
+    rawSearchDigits.length >= 10 &&
+    rawSearchDigits.length >= rawSearch.replace(/[\s+\-()]/g, '').length
+      ? rawSearchDigits.slice(-10)
+      : rawSearch;
   const searchLower = search.toLowerCase();
   const searchDigits = search.replace(/\D/g, '');
   const isPhoneSearch = searchDigits.length >= 10;
@@ -1131,10 +1137,13 @@ async function getCallingPageFallback(
 
   if (search) {
     filtered = filtered.filter((customer) => {
+      const phoneDigits = (customer.phone ?? '').replace(/\D/g, '');
+      const altDigits = (customer.alternate_phone ?? '').replace(/\D/g, '');
       const phoneMatch =
-        isPhoneSearch &&
-        (customer.phone?.replace(/\D/g, '') === searchDigits ||
-          (customer.alternate_phone ?? '').replace(/\D/g, '') === searchDigits);
+        (isPhoneSearch &&
+          (phoneDigits.endsWith(searchDigits) || altDigits.endsWith(searchDigits))) ||
+        (searchDigits.length >= 3 &&
+          (phoneDigits.includes(searchDigits) || altDigits.includes(searchDigits)));
       return (
         customer.full_name?.toLowerCase().includes(searchLower) ||
         customer.phone?.includes(search) ||
@@ -1146,7 +1155,8 @@ async function getCallingPageFallback(
     });
   }
 
-  const serviceFilter = params.serviceFilter ?? 'all';
+  const searchingAllCustomers = Boolean(search);
+  const serviceFilter = searchingAllCustomers ? 'all' : (params.serviceFilter ?? 'all');
   if (serviceFilter !== 'all') {
     filtered = filtered.filter((customer) => {
       if (!customer.last_service_at) return serviceFilter === 'never';
@@ -1168,7 +1178,7 @@ async function getCallingPageFallback(
     });
   }
 
-  const serviceHistoryFilter = params.serviceHistoryFilter ?? 'all';
+  const serviceHistoryFilter = searchingAllCustomers ? 'all' : (params.serviceHistoryFilter ?? 'all');
   if (serviceHistoryFilter !== 'all') {
     filtered = filtered.filter((customer) => {
       const hasService = !!customer.last_service_at;
@@ -1178,7 +1188,7 @@ async function getCallingPageFallback(
     });
   }
 
-  const serviceSubTypeFilter = params.serviceSubTypeFilter ?? 'all';
+  const serviceSubTypeFilter = searchingAllCustomers ? 'all' : (params.serviceSubTypeFilter ?? 'all');
   if (serviceSubTypeFilter !== 'all') {
     filtered = filtered.filter((customer) => {
       const subType = (customer.last_service_sub_type || '').toUpperCase();
@@ -1187,7 +1197,7 @@ async function getCallingPageFallback(
   }
 
   const recentContactDays = params.recentContactDays ?? 7;
-  if (!params.showRecentlyContacted) {
+  if (!searchingAllCustomers && !params.showRecentlyContacted) {
     filtered = filtered.filter((customer) => {
       const callRecent =
         customer.last_contacted_at != null && (customer.days_since_contact ?? 0) < recentContactDays;
@@ -1197,7 +1207,7 @@ async function getCallingPageFallback(
     });
   }
 
-  const statusFilter = params.statusFilter ?? 'all';
+  const statusFilter = searchingAllCustomers ? 'all' : (params.statusFilter ?? 'all');
   if (statusFilter !== 'all') {
     filtered = filtered.filter((customer) => {
       if (!customer.last_contact_status) return statusFilter === 'never';
@@ -1205,7 +1215,7 @@ async function getCallingPageFallback(
     });
   }
 
-  const prefilterFilter = params.prefilterFilter ?? 'all';
+  const prefilterFilter = searchingAllCustomers ? 'all' : (params.prefilterFilter ?? 'all');
   if (prefilterFilter !== 'all') {
     filtered = filtered.filter((customer) => {
       if (prefilterFilter === 'yes') return customer.has_prefilter === true;
@@ -6595,18 +6605,26 @@ export const db = {
       const page = Math.max(1, params.page);
       const limit = Math.max(1, Math.min(params.limit, 100));
       const offset = (page - 1) * limit;
+      const rawSearch = params.search?.trim() || '';
+      const searchDigits = rawSearch.replace(/\D/g, '');
+      // Phone queries with +91 / spaces should still match the stored 10-digit number.
+      const normalizedSearch =
+        searchDigits.length >= 10 && searchDigits.length >= rawSearch.replace(/[\s+\-()]/g, '').length
+          ? searchDigits.slice(-10)
+          : rawSearch;
 
+      const searchingAllCustomers = Boolean(normalizedSearch);
       const rpcArgs = {
         p_limit: limit,
         p_offset: offset,
-        p_search: params.search?.trim() || null,
-        p_service_filter: params.serviceFilter ?? 'all',
-        p_service_history: params.serviceHistoryFilter ?? 'all',
-        p_service_sub_type: params.serviceSubTypeFilter ?? 'all',
-        p_show_recently_contacted: params.showRecentlyContacted === true,
+        p_search: normalizedSearch || null,
+        p_service_filter: searchingAllCustomers ? 'all' : (params.serviceFilter ?? 'all'),
+        p_service_history: searchingAllCustomers ? 'all' : (params.serviceHistoryFilter ?? 'all'),
+        p_service_sub_type: searchingAllCustomers ? 'all' : (params.serviceSubTypeFilter ?? 'all'),
+        p_show_recently_contacted: searchingAllCustomers ? true : params.showRecentlyContacted === true,
         p_recent_contact_days: params.recentContactDays ?? 7,
-        p_status_filter: params.statusFilter ?? 'all',
-        p_prefilter_filter: params.prefilterFilter ?? 'all',
+        p_status_filter: searchingAllCustomers ? 'all' : (params.statusFilter ?? 'all'),
+        p_prefilter_filter: searchingAllCustomers ? 'all' : (params.prefilterFilter ?? 'all'),
       };
 
       const { data, error } = await supabase.rpc('get_calling_page', rpcArgs);

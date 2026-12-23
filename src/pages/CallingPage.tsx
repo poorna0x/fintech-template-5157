@@ -23,6 +23,7 @@ import {
   ArrowRight,
   Search, 
   Filter,
+  X,
   Calendar,
   CheckCircle2,
   XCircle,
@@ -163,8 +164,9 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
   const [listLoading, setListLoading] = useState(true);
   const [serverPaginated, setServerPaginated] = useState(true);
   const [fallbackLoadProgress, setFallbackLoadProgress] = useState(0);
-  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [submittedSearch, setSubmittedSearch] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [searchNonce, setSearchNonce] = useState(0);
   const [serviceFilter, setServiceFilter] = useState<string>('due');
   const [serviceHistoryFilter, setServiceHistoryFilter] = useState<string>('all'); // 'all', 'serviced', 'never'
   const [serviceSubTypeFilter, setServiceSubTypeFilter] = useState<string>('all'); // 'all', specific last service_sub_type
@@ -177,7 +179,8 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
   const filterSignature = useMemo(
     () =>
       JSON.stringify({
-        debouncedSearch,
+        submittedSearch,
+        searchNonce,
         serviceFilter,
         serviceHistoryFilter,
         serviceSubTypeFilter,
@@ -187,7 +190,8 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
         prefilterFilter,
       }),
     [
-      debouncedSearch,
+      submittedSearch,
+      searchNonce,
       serviceFilter,
       serviceHistoryFilter,
       serviceSubTypeFilter,
@@ -209,7 +213,7 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
 
   const activeFilterCount = useMemo(() => {
     let n = 0;
-    if (debouncedSearch.trim()) n++;
+    if (submittedSearch.trim()) n++;
     if (serviceFilter !== 'due') n++;
     if (serviceHistoryFilter !== 'all') n++;
     if (serviceSubTypeFilter !== 'all') n++;
@@ -218,7 +222,7 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
     if (prefilterFilter !== 'all') n++;
     return n;
   }, [
-    debouncedSearch,
+    submittedSearch,
     serviceFilter,
     serviceHistoryFilter,
     serviceSubTypeFilter,
@@ -283,10 +287,58 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
     }
   }, [user, isAdmin, authInitializing, navigate, hideHeader]);
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedSearch(searchTerm.trim()), 300);
-    return () => window.clearTimeout(timer);
-  }, [searchTerm]);
+  const searchingAllCustomers = submittedSearch.trim().length > 0;
+
+  const callingListParams = useCallback(
+    () =>
+      searchingAllCustomers
+        ? {
+            search: submittedSearch,
+            serviceFilter: 'all',
+            serviceHistoryFilter: 'all',
+            serviceSubTypeFilter: 'all',
+            showRecentlyContacted: true,
+            recentContactDays,
+            statusFilter: 'all',
+            prefilterFilter: 'all',
+          }
+        : {
+            search: '',
+            serviceFilter,
+            serviceHistoryFilter,
+            serviceSubTypeFilter,
+            showRecentlyContacted,
+            recentContactDays,
+            statusFilter,
+            prefilterFilter,
+          },
+    [
+      searchingAllCustomers,
+      submittedSearch,
+      serviceFilter,
+      serviceHistoryFilter,
+      serviceSubTypeFilter,
+      showRecentlyContacted,
+      recentContactDays,
+      statusFilter,
+      prefilterFilter,
+    ]
+  );
+
+  const submitSearch = () => {
+    const next = searchTerm.trim();
+    setSearchTerm(next);
+    setSubmittedSearch(next);
+    setCurrentPage(1);
+    setSearchNonce((n) => n + 1);
+  };
+
+  const clearSearch = () => {
+    setSearchTerm('');
+    setSubmittedSearch('');
+    setCurrentPage(1);
+    setSearchNonce((n) => n + 1);
+  };
 
   const fetchPage = useCallback(async (pageOverride?: number) => {
     const filtersChanged = prevFilterSignatureRef.current !== filterSignature;
@@ -305,14 +357,7 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
       const { data, error } = await db.calling.getPage({
         page: pageToLoad,
         limit: itemsPerPage,
-        search: debouncedSearch,
-        serviceFilter,
-        serviceHistoryFilter,
-        serviceSubTypeFilter,
-        showRecentlyContacted,
-        recentContactDays,
-        statusFilter,
-        prefilterFilter,
+        ...callingListParams(),
         onFallbackProgress: setFallbackLoadProgress,
       });
 
@@ -341,14 +386,7 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
     currentPage,
     itemsPerPage,
     filterSignature,
-    debouncedSearch,
-    serviceFilter,
-    serviceHistoryFilter,
-    serviceSubTypeFilter,
-    showRecentlyContacted,
-    recentContactDays,
-    statusFilter,
-    prefilterFilter,
+    callingListParams,
   ]);
 
   useEffect(() => {
@@ -590,14 +628,7 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
       const { data, error } = await db.calling.getPage({
         page: 1,
         limit: CALLING_WA_SELECT_CAP,
-        search: debouncedSearch,
-        serviceFilter,
-        serviceHistoryFilter,
-        serviceSubTypeFilter,
-        showRecentlyContacted,
-        recentContactDays,
-        statusFilter,
-        prefilterFilter,
+        ...callingListParams(),
       });
       if (error || !data) {
         throw error ?? new Error('Could not load matching customers');
@@ -940,31 +971,74 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
       )}
 
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-3 sm:py-6 lg:py-8 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <div className="mb-3 flex items-center gap-2">
-          <div className="relative min-w-0 flex-1">
-            <Search className="absolute left-2.5 top-3 h-4 w-4 text-muted-foreground/70" />
-            <Input
-              id="search"
-              placeholder="Search name, phone, ID..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="h-11 pl-8"
-            />
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            className="h-11 shrink-0 px-3 md:hidden"
-            onClick={() => setFiltersOpen(true)}
-          >
-            <Filter className="w-4 h-4 mr-1.5" />
-            Filters
-            {activeFilterCount > 0 ? (
-              <Badge variant="secondary" className="ml-1.5 h-5 px-1.5 text-[10px] font-semibold">
-                {activeFilterCount}
-              </Badge>
+        <div className="mb-3 space-y-2">
+          <div className="flex items-center gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search className="absolute left-2.5 top-3 h-4 w-4 text-muted-foreground/70" />
+              <Input
+                id="search"
+                placeholder="Search any customer name, phone, ID..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    submitSearch();
+                  }
+                }}
+                className="h-11 pl-8"
+              />
+            </div>
+            <Button
+              type="button"
+              className="h-11 shrink-0 px-3"
+              onClick={submitSearch}
+              disabled={!searchTerm.trim()}
+            >
+              {listLoading && searchingAllCustomers ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Search className="h-4 w-4" />
+              )}
+              <span className="ml-1.5">Search</span>
+            </Button>
+            {searchTerm || submittedSearch ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 shrink-0 px-3"
+                onClick={clearSearch}
+                aria-label="Clear search"
+              >
+                <X className="h-4 w-4" />
+              </Button>
             ) : null}
-          </Button>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 shrink-0 px-3 md:hidden"
+              onClick={() => setFiltersOpen(true)}
+            >
+              <Filter className="w-4 h-4 mr-1.5" />
+              Filters
+              {activeFilterCount > 0 ? (
+                <Badge variant="secondary" className="ml-1.5 h-5 px-1.5 text-[10px] font-semibold">
+                  {activeFilterCount}
+                </Badge>
+              ) : null}
+            </Button>
+            {searchingAllCustomers ? (
+              <p className="min-w-0 text-xs text-muted-foreground">
+                Showing every customer matching “{submittedSearch}”. Queues apply again after you clear search.
+              </p>
+            ) : (
+              <p className="min-w-0 text-xs text-muted-foreground md:hidden">
+                Search finds any customer, including those not due.
+              </p>
+            )}
+          </div>
         </div>
 
         <Card className="mb-3 hidden rounded-xl overflow-hidden md:block">
@@ -982,6 +1056,7 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
                   className="h-9 text-xs"
                   onClick={() => {
                     setSearchTerm('');
+                    setSubmittedSearch('');
                     setServiceFilter('due');
                     setServiceHistoryFilter('all');
                     setServiceSubTypeFilter('all');
@@ -1119,16 +1194,17 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
         <div className="mb-3 grid grid-cols-2 gap-2 md:grid-cols-4">
           {(
             [
-              { id: 'due', label: 'Due now', hint: '3+ months', on: serviceFilter === 'due' && statusFilter === 'all' },
-              { id: '6months', label: '6–12 months', hint: stats.sixToTwelve.toLocaleString(), on: serviceFilter === '6months' },
-              { id: '1year', label: '1+ year', hint: stats.overOneYear.toLocaleString(), on: serviceFilter === '1year' },
-              { id: 'never', label: 'Never contacted', hint: 'No call yet', on: statusFilter === 'never' },
+              { id: 'due', label: 'Due now', hint: '3+ months', on: !searchingAllCustomers && serviceFilter === 'due' && statusFilter === 'all' },
+              { id: '6months', label: '6–12 months', hint: stats.sixToTwelve.toLocaleString(), on: !searchingAllCustomers && serviceFilter === '6months' },
+              { id: '1year', label: '1+ year', hint: stats.overOneYear.toLocaleString(), on: !searchingAllCustomers && serviceFilter === '1year' },
+              { id: 'never', label: 'Never contacted', hint: 'No call yet', on: !searchingAllCustomers && statusFilter === 'never' },
             ] as const
           ).map((queue) => (
             <button
               key={queue.id}
               type="button"
               onClick={() => {
+                if (searchTerm || submittedSearch) clearSearch();
                 if (queue.id === 'never') {
                   setStatusFilter('never');
                   setServiceFilter('all');
@@ -1162,12 +1238,13 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
               { id: '1year', label: 'Membrane due' },
             ] as const
           ).map((chip) => {
-            const on = serviceFilter === chip.id;
+            const on = !searchingAllCustomers && serviceFilter === chip.id;
             return (
               <button
                 key={chip.id}
                 type="button"
                 onClick={() => {
+                  if (searchTerm || submittedSearch) clearSearch();
                   setStatusFilter('all');
                   setServiceFilter(on && chip.id !== 'due' ? 'due' : chip.id);
                   setCurrentPage(1);
@@ -1190,8 +1267,16 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
           {totalCount === 0 && !listLoading ? (
             <Card>
               <CardContent className="p-8 text-center">
-                <p className="text-muted-foreground">No customers found matching your filters.</p>
-                <p className="text-sm text-muted-foreground/70 mt-2">Try Due now, or show recently contacted customers.</p>
+                <p className="text-muted-foreground">
+                  {searchingAllCustomers
+                    ? `No customer found for “${submittedSearch}”.`
+                    : 'No customers found matching your filters.'}
+                </p>
+                <p className="text-sm text-muted-foreground/70 mt-2">
+                  {searchingAllCustomers
+                    ? 'Search looks through every customer by name, phone, alternate number, ID, or email.'
+                    : 'Try Due now, or show recently contacted customers.'}
+                </p>
               </CardContent>
             </Card>
           ) : (
