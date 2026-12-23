@@ -147,6 +147,18 @@ export const AdminCustomerJobsList = memo(function AdminCustomerJobsList() {
     };
   }, [completedJobIdsKey]);
 
+  // Active roster hides suspended/inactive techs. Old completed jobs still need their names.
+  const technicianNameRoster =
+    techniciansForReports.length > 0 ? techniciansForReports : technicians;
+  const findTechnicianForDisplay = (technicianId: string | null | undefined) => {
+    if (!technicianId) return null;
+    return (
+      technicianNameRoster.find((tech: { id?: string }) => tech.id === technicianId) ||
+      technicians.find((tech) => tech.id === technicianId) ||
+      null
+    );
+  };
+
   return (
     <>
       {displayedCustomers.map(({ customer, allJobs, upcomingJobs, completedJobs, cancelledJobs }) => {
@@ -880,14 +892,15 @@ export const AdminCustomerJobsList = memo(function AdminCustomerJobsList() {
                         })()}
                         
                                 {(() => {
-                          // Get assigned technician info (prefer technicians state so refresh shows latest location)
+                          // Name lookup includes suspended/inactive techs so old jobs keep the assignee.
                           const assignedTechnicianId = (job as any).assigned_technician_id || (job as any).assignedTechnicianId;
-                          const assignedTechnician = (assignedTechnicianId ? technicians.find(t => t.id === assignedTechnicianId) : null) || job.assignedTechnician;
+                          const assignedTechnician = findTechnicianForDisplay(assignedTechnicianId) || job.assignedTechnician;
                           
                           // Get technician name from various possible fields
-                          const technicianName = assignedTechnician?.fullName || 
+                          const technicianName = assignedTechnician?.fullName ||
+                            (assignedTechnician as any)?.full_name ||
                             (job as any).technician_name ||
-                            (assignedTechnicianId ? technicians.find(t => t.id === assignedTechnicianId)?.fullName : null);
+                            null;
                           
                           // Get brand/model for display (site-aware: no primary/secondary mix)
                           const { brand: validBrand, model: validModel } = resolveJobEquipment(
@@ -1239,7 +1252,7 @@ export const AdminCustomerJobsList = memo(function AdminCustomerJobsList() {
                           {(() => {
                             // Use the same logic as the technician name display above (prefer state for latest location)
                             const assignedTechnicianId = (job as any).assigned_technician_id || (job as any).assignedTechnicianId;
-                            const assignedTechnician = (assignedTechnicianId ? technicians.find(t => t.id === assignedTechnicianId) : null) || job.assignedTechnician;
+                            const assignedTechnician = findTechnicianForDisplay(assignedTechnicianId) || job.assignedTechnician;
                             
                             // Show reassign option if there's an assigned technician or if status suggests one is assigned
                             const hasAssignedTechnician = 

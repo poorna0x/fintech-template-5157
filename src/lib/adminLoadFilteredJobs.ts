@@ -25,6 +25,7 @@ export type LoadFilteredJobsDeps = {
   jobsListCacheRef: MutableRefObject<Map<string, Job[]>>;
   ongoingJobsSnapshotRef: MutableRefObject<Job[]>;
   techniciansRef: MutableRefObject<Technician[]>;
+  techniciansForReportsRef?: MutableRefObject<any[]>;
   getJobsListCacheKey: (filter: 'COMPLETED' | 'RESCHEDULED', page: number) => string;
   setJobs: Dispatch<SetStateAction<Job[]>>;
   setLoading: Dispatch<SetStateAction<boolean>>;
@@ -196,7 +197,9 @@ export async function loadFilteredJobsForAdmin(
             completedJobMatchesDashboardClientFilters(
               j,
               filterPayload,
-              deps.techniciansRef.current as any
+              (deps.techniciansForReportsRef?.current?.length
+                ? deps.techniciansForReportsRef.current
+                : deps.techniciansRef.current) as any
             )
           );
           const filteredCount = filtered.length;

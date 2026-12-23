@@ -485,6 +485,8 @@ const AdminDashboard = () => {
   techniciansRef.current = technicians;
   // Slim technician list for historical displays (Completed By, reports, etc.). Includes INACTIVE.
   const [techniciansForReports, setTechniciansForReports] = useState<any[]>([]);
+  const techniciansForReportsRef = useRef<any[]>([]);
+  techniciansForReportsRef.current = techniciansForReports;
   const [loading, setLoading] = useState(() => seedJobs.length === 0);
   /** False until the first Ongoing fetch finishes (or we already painted seeded jobs). */
   const [ongoingListSettled, setOngoingListSettled] = useState(() => seedJobs.length > 0);
@@ -1930,6 +1932,7 @@ const AdminDashboard = () => {
           jobsListCacheRef,
           ongoingJobsSnapshotRef,
           techniciansRef,
+          techniciansForReportsRef,
           getJobsListCacheKey,
           setJobs,
           setLoading,
@@ -6577,12 +6580,13 @@ const AdminDashboard = () => {
       leadType: completedLeadTypeFilter,
       serviceSubType: completedServiceSubTypeFilter,
       completedBy: completedByFilter,
-    }, technicians as any);
+    }, (techniciansForReports.length > 0 ? techniciansForReports : technicians) as any);
   }, [
     completedLeadTypeFilter,
     completedServiceSubTypeFilter,
     completedByFilter,
     technicians,
+    techniciansForReports,
   ]);
 
   // Get today's and tomorrow's date strings for filtering followups (local YYYY-MM-DD)
