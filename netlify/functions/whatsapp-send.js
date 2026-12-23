@@ -554,6 +554,31 @@ exports.handler = async (event) => {
     };
     persist.msg_type = 'interactive';
     persist.body = `${text}\n\n[Pay now → ${ctaUrl}]`;
+  } else if (type === 'interactive') {
+    const text = String(body.text || body.message || '').trim();
+    const buttonTitle = String(body.buttonTitle || 'Book now').trim().slice(0, 20) || 'Book now';
+    const buttonId = String(body.buttonId || 'svc_wf_book').trim().slice(0, 256) || 'svc_wf_book';
+    if (!text) {
+      return json(400, headers, { error: 'text required for Book now message' });
+    }
+    if (buttonTitle.toLowerCase() !== 'book now') {
+      return json(400, headers, { error: 'Only the Book now reply button is allowed' });
+    }
+    payload = {
+      messaging_product: 'whatsapp',
+      recipient_type: 'individual',
+      to,
+      type: 'interactive',
+      interactive: {
+        type: 'button',
+        body: { text: text.slice(0, 1024) },
+        action: {
+          buttons: [{ type: 'reply', reply: { id: buttonId, title: buttonTitle } }],
+        },
+      },
+    };
+    persist.msg_type = 'interactive';
+    persist.body = `${text}\n\n[Book now]`;
   } else if (type === 'document' || type === 'pdf' || type === 'image') {
     let link = String(body.link || body.pdfUrl || body.url || body.mediaUrl || '').trim();
     let mediaId = String(body.mediaId || body.documentId || body.imageId || '').trim();

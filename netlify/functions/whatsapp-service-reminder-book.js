@@ -40,6 +40,9 @@ function extractInteractiveReply(msg) {
       title: String(msg.button?.text || msg.button?.payload || '').trim(),
     };
   }
+  if (String(msg?.type) === 'text' && /^book now$/i.test(String(msg.text?.body || '').trim())) {
+    return { id: 'book now', title: 'Book now' };
+  }
   return null;
 }
 
@@ -53,6 +56,7 @@ function isBookNowReply(reply) {
 
 function isServiceReminderBody(body) {
   const text = String(body || '').toLowerCase();
+  if (text.includes('svc_wf_service_')) return true;
   if (!text.includes('book now')) return false;
   return (
     text.includes('water filter service') ||
