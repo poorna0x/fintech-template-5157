@@ -2464,7 +2464,7 @@ const Settings = () => {
                 <SettingsIcon className="w-6 h-6 sm:w-8 sm:h-8 text-blue-600 mr-2 sm:mr-3 shrink-0" />
                 <div>
                   <h1 className="text-lg sm:text-xl font-bold text-foreground">Calling</h1>
-                  <p className="text-xs sm:text-sm text-muted-foreground">Manage customer calls</p>
+                  <p className="text-xs sm:text-sm text-muted-foreground">Remind due customers and book visits</p>
                 </div>
               </div>
               <Button

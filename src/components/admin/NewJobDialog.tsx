@@ -742,7 +742,7 @@ const NewJobDialog: React.FC<NewJobDialogProps> = ({
         <DialogHeader>
           <DialogTitle>Create New Job</DialogTitle>
           <DialogDescription>
-            Create a new service job for {(customer as any)?.customer_id} - {(customer as any)?.full_name}
+            Create a new service job for {(customer as any)?.customerId || (customer as any)?.customer_id || ''} - {(customer as any)?.fullName || (customer as any)?.full_name || ''}
           </DialogDescription>
         </DialogHeader>
         

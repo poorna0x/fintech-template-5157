@@ -840,6 +840,7 @@ export type CallingPageRpcRow = {
   last_contact_type?: string | null;
   last_whatsapp_at?: string | null;
   last_whatsapp_status?: string | null;
+  last_contact_notes?: string | null;
   days_since_service?: number | null;
   days_since_contact?: number | null;
   days_since_whatsapp?: number | null;
@@ -871,11 +872,13 @@ type CallHistoryContactSummary = {
     contacted_at: string;
     status: string;
     contact_type: string;
+    notes?: string | null;
   };
   lastWhatsApp?: {
     contacted_at: string;
     status: string;
   };
+  lastNotes?: string | null;
 };
 
 async function enrichCallingPageRowsWithContactMeta(
@@ -891,7 +894,7 @@ async function enrichCallingPageRowsWithContactMeta(
     const chunk = ids.slice(i, i + CHUNK);
     const { data, error } = await supabase
       .from('call_history')
-      .select('customer_id, contacted_at, status, contact_type')
+      .select('customer_id, contacted_at, status, contact_type, notes')
       .in('customer_id', chunk)
       .order('contacted_at', { ascending: false })
       .limit(400);
@@ -907,7 +910,11 @@ async function enrichCallingPageRowsWithContactMeta(
         contacted_at: string;
         status: string;
         contact_type: string;
+        notes?: string | null;
       };
+      if (!entry.lastNotes && String(typed.notes || '').trim()) {
+        entry.lastNotes = String(typed.notes).trim();
+      }
       if (!entry.lastCall && typed.contact_type === 'CALL') {
         entry.lastCall = typed;
       }
@@ -933,15 +940,21 @@ async function enrichCallingPageRowsWithContactMeta(
         ? Math.floor((now - new Date(lastWhatsappAt).getTime()) / (1000 * 60 * 60 * 24))
         : null);
 
+    const floorDays = (value: number | null | undefined) =>
+      value == null || Number.isNaN(Number(value)) ? null : Math.floor(Number(value));
+
     return {
       ...row,
       last_contacted_at: lastContactedAt,
       last_contact_status: meta?.lastCall?.status ?? row.last_contact_status ?? null,
       last_contact_type: meta?.lastCall?.contact_type ?? (lastContactedAt ? 'CALL' : null),
+      last_contact_notes:
+        meta?.lastNotes ?? meta?.lastCall?.notes ?? row.last_contact_notes ?? null,
       last_whatsapp_at: lastWhatsappAt,
       last_whatsapp_status: meta?.lastWhatsApp?.status ?? row.last_whatsapp_status ?? null,
-      days_since_contact: daysSinceContact,
-      days_since_whatsapp: daysSinceWhatsapp,
+      days_since_service: floorDays(row.days_since_service),
+      days_since_contact: floorDays(daysSinceContact),
+      days_since_whatsapp: floorDays(daysSinceWhatsapp),
     };
   });
 }
@@ -980,6 +993,7 @@ async function getCallingPageFallback(
     contacted_at: string;
     status: string;
     contact_type?: string;
+    notes?: string | null;
   };
 
   const [jobsRes, contactsRes] = await Promise.all([
@@ -1009,7 +1023,7 @@ async function getCallingPageFallback(
   if (contactsRes.error) {
     const fallback = await supabase
       .from('call_history')
-      .select('customer_id, contacted_at, status, contact_type')
+      .select('customer_id, contacted_at, status, contact_type, notes')
       .order('contacted_at', { ascending: false })
       .limit(2000);
     lastContactsData = fallback.data;
@@ -1031,18 +1045,24 @@ async function getCallingPageFallback(
 
   const lastCallMap = new Map<
     string,
-    { contacted_at: string; status: string }
+    { contacted_at: string; status: string; notes?: string | null }
   >();
   const lastWhatsAppMap = new Map<
     string,
     { contacted_at: string; status: string }
   >();
+  const lastNotesMap = new Map<string, string>();
   (lastContactsData || []).forEach((contact) => {
     if (!contact.customer_id) return;
+    const note = String(contact.notes || '').trim();
+    if (note && !lastNotesMap.has(contact.customer_id)) {
+      lastNotesMap.set(contact.customer_id, note);
+    }
     if (contact.contact_type === 'CALL' && !lastCallMap.has(contact.customer_id)) {
       lastCallMap.set(contact.customer_id, {
         contacted_at: contact.contacted_at,
         status: contact.status,
+        notes: contact.notes ?? null,
       });
     }
     if (contact.contact_type === 'WHATSAPP' && !lastWhatsAppMap.has(contact.customer_id)) {
@@ -1098,6 +1118,7 @@ async function getCallingPageFallback(
       last_contacted_at: lastCall?.contacted_at ?? null,
       last_contact_status: lastCall?.status ?? null,
       last_contact_type: lastCall ? 'CALL' : null,
+      last_contact_notes: lastNotesMap.get(customer.id) ?? lastCall?.notes ?? null,
       last_whatsapp_at: lastWhatsApp?.contacted_at ?? null,
       last_whatsapp_status: lastWhatsApp?.status ?? null,
       days_since_service: daysSinceService,
@@ -1137,6 +1158,8 @@ async function getCallingPageFallback(
           return days >= 180 && days < 365;
         case '1year':
           return days >= 365;
+        case 'due':
+          return days >= 90;
         case 'never':
           return false;
         default:
@@ -1166,8 +1189,11 @@ async function getCallingPageFallback(
   const recentContactDays = params.recentContactDays ?? 7;
   if (!params.showRecentlyContacted) {
     filtered = filtered.filter((customer) => {
-      if (!customer.last_contacted_at) return true;
-      return (customer.days_since_contact ?? 0) >= recentContactDays;
+      const callRecent =
+        customer.last_contacted_at != null && (customer.days_since_contact ?? 0) < recentContactDays;
+      const waRecent =
+        customer.last_whatsapp_at != null && (customer.days_since_whatsapp ?? 0) < recentContactDays;
+      return !callRecent && !waRecent;
     });
   }
 
@@ -6586,6 +6612,29 @@ export const db = {
       const { data, error } = await supabase.rpc('get_calling_page', rpcArgs);
       if (!error && data) {
         const result = data as CallingPageRpcResult;
+        // Old RPC ignores unknown `due` and returns an empty page. Probe 3months
+        // (a subset of due) with the same contact flags; if that has rows, the
+        // live function has not been updated yet.
+        if (params.serviceFilter === 'due' && (result.total ?? 0) === 0) {
+          const { data: probeData, error: probeError } = await supabase.rpc('get_calling_page', {
+            ...rpcArgs,
+            p_limit: 1,
+            p_offset: 0,
+            p_service_filter: '3months',
+          });
+          const probeTotal = Number((probeData as CallingPageRpcResult | null)?.total ?? 0);
+          if (!probeError && probeTotal > 0) {
+            const fallback = await getCallingPageFallback(params, page, limit);
+            if (fallback?.rows?.length) {
+              fallback.rows = await enrichCallingPageRowsWithContactMeta(fallback.rows);
+            }
+            return {
+              data: fallback,
+              error: fallback ? null : new Error('Fallback load failed'),
+              mode: 'fallback',
+            };
+          }
+        }
         if (result.rows?.length) {
           result.rows = await enrichCallingPageRowsWithContactMeta(result.rows);
         }

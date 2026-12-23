@@ -99,17 +99,17 @@ BEGIN
       lw.status AS last_whatsapp_status,
       CASE
         WHEN COALESCE(lj.completed_at, c.last_service_date) IS NOT NULL THEN
-          EXTRACT(EPOCH FROM (now() - COALESCE(lj.completed_at, c.last_service_date))) / 86400.0
+          FLOOR(EXTRACT(EPOCH FROM (now() - COALESCE(lj.completed_at, c.last_service_date))) / 86400.0)
         ELSE NULL
       END AS days_since_service,
       CASE
         WHEN lc.contacted_at IS NOT NULL THEN
-          EXTRACT(EPOCH FROM (now() - lc.contacted_at)) / 86400.0
+          FLOOR(EXTRACT(EPOCH FROM (now() - lc.contacted_at)) / 86400.0)
         ELSE NULL
       END AS days_since_contact,
       CASE
         WHEN lw.contacted_at IS NOT NULL THEN
-          EXTRACT(EPOCH FROM (now() - lw.contacted_at)) / 86400.0
+          FLOOR(EXTRACT(EPOCH FROM (now() - lw.contacted_at)) / 86400.0)
         ELSE NULL
       END AS days_since_whatsapp
     FROM public.customers c
@@ -151,6 +151,7 @@ BEGIN
           AND e.days_since_service < 365
         )
         OR (p_service_filter = '1year' AND e.days_since_service >= 365)
+        OR (p_service_filter = 'due' AND e.days_since_service >= 90)
       )
       AND (
         p_service_history = 'all'
@@ -163,8 +164,10 @@ BEGIN
       )
       AND (
         p_show_recently_contacted
-        OR e.last_contacted_at IS NULL
-        OR coalesce(e.days_since_contact, 0) >= recent_days
+        OR (
+          (e.last_contacted_at IS NULL OR coalesce(e.days_since_contact, 0) >= recent_days)
+          AND (e.last_whatsapp_at IS NULL OR coalesce(e.days_since_whatsapp, 0) >= recent_days)
+        )
       )
       AND (
         p_status_filter = 'all'

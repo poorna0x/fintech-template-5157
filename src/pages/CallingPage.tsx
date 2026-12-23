@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -9,27 +9,30 @@ import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { 
   Phone, 
-  MessageCircle, 
   ArrowLeft,
   ArrowRight,
   Search, 
   Filter,
   Calendar,
-  Mail,
   CheckCircle2,
   XCircle,
-  Edit,
   Lock,
   Camera,
   FileText,
   Loader2,
-  Send,
-  ChevronDown,
-  Users
+  Users,
+  MoreHorizontal,
+  CalendarPlus,
 } from 'lucide-react';
 
 // WhatsApp Icon Component
@@ -42,7 +45,6 @@ import { toast } from 'sonner';
 import { registerAdminPWA } from '@/lib/pwa';
 import { db, supabase, type CallingPageRpcRow } from '@/lib/supabase';
 import { Customer } from '@/types';
-import { formatPhoneForWhatsApp } from '@/lib/utils';
 import { customerNameClassName } from '@/lib/customerDisplay';
 import CustomerPhotoGalleryDialog from '@/components/admin/CustomerPhotoGalleryDialog';
 import { stickerPhotoUrlsFromJob } from '@/lib/brandSticker';
@@ -50,19 +52,16 @@ import CustomerReportDialog from '@/components/admin/CustomerReportDialog';
 import PhotoViewerDialog from '@/components/admin/PhotoViewerDialog';
 import CallingBulkWhatsAppDialog from '@/components/admin/CallingBulkWhatsAppDialog';
 import { WhatsAppCustomizeSendDialog } from '@/components/admin/WhatsAppCustomizeSendDialog';
+import NewJobDialog from '@/components/admin/NewJobDialog';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useSuspendDialogForPhotoViewer } from '@/lib/suspendDialogForPhotoViewer';
-import { resolveCustomerSendBrand } from '@/lib/admin-email-sources';
+import { transformCustomerData } from '@/lib/adminDashboardTransforms';
+import { callingBulkPhone } from '@/lib/callingBulkWhatsApp';
 import {
-  buildCallingWhatsAppMessage,
   callingContextFromCustomer,
-  CALLING_WA_TEMPLATE_META,
-  CALLING_WA_TEMPLATE_ORDER,
   suggestCallingFilterDue,
-  type CallingWhatsAppTemplate,
+  callingWhenLabelForTemplate,
 } from '@/lib/calling-whatsapp-templates';
-import type { DocumentBrand } from '@/lib/service-brands';
-import { getDocumentBrandLabel } from '@/lib/service-brands';
 
 interface CallHistory {
   id: string;
@@ -87,6 +86,7 @@ interface CustomerWithHistory extends Customer {
   lastWhatsAppAt?: string;
   daysSinceWhatsApp?: number;
   lastWhatsAppStatus?: string | null;
+  lastContactNotes?: string | null;
   hasPrefilter?: boolean | null;
   rawWaterTds?: number;
   callHistory?: CallHistory[];
@@ -114,15 +114,19 @@ function mapCallingRowToCustomer(row: CallingPageRpcRow): CustomerWithHistory {
     hasPrefilter: row.has_prefilter ?? null,
     rawWaterTds: row.raw_water_tds ?? 0,
     lastServiceDate: row.last_service_at ?? undefined,
-    daysSinceService: row.days_since_service ?? undefined,
+    daysSinceService:
+      row.days_since_service != null ? Math.floor(Number(row.days_since_service)) : undefined,
     lastServiceSubType: row.last_service_sub_type ?? null,
     lastServiceType: row.last_service_type ?? null,
     lastContacted: row.last_contacted_at ?? undefined,
-    daysSinceContact: row.days_since_contact ?? undefined,
+    daysSinceContact:
+      row.days_since_contact != null ? Math.floor(Number(row.days_since_contact)) : undefined,
     lastContactStatus: row.last_contact_status ?? undefined,
     lastContactType: row.last_contact_type ?? null,
+    lastContactNotes: row.last_contact_notes ?? null,
     lastWhatsAppAt: row.last_whatsapp_at ?? undefined,
-    daysSinceWhatsApp: row.days_since_whatsapp ?? undefined,
+    daysSinceWhatsApp:
+      row.days_since_whatsapp != null ? Math.floor(Number(row.days_since_whatsapp)) : undefined,
     lastWhatsAppStatus: row.last_whatsapp_status ?? null,
     callHistory: [],
     customer_tier: row.customer_tier ?? undefined,
@@ -142,6 +146,14 @@ function normalizeCallHistoryStatus(status: string): string {
   }
 }
 
+const CALL_OUTCOMES = [
+  { id: 'interested', label: 'Interested', status: 'COMPLETED' },
+  { id: 'book_later', label: 'Book later', status: 'COMPLETED' },
+  { id: 'no_answer', label: 'No answer', status: 'NO_ANSWER' },
+  { id: 'busy', label: 'Busy', status: 'BUSY' },
+  { id: 'not_interested', label: 'Not interested', status: 'FAILED' },
+] as const;
+
 const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
   const navigate = useNavigate();
   const { user, isAdmin, authInitializing } = useAuth();
@@ -153,7 +165,7 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
   const [fallbackLoadProgress, setFallbackLoadProgress] = useState(0);
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
-  const [serviceFilter, setServiceFilter] = useState<string>('all');
+  const [serviceFilter, setServiceFilter] = useState<string>('due');
   const [serviceHistoryFilter, setServiceHistoryFilter] = useState<string>('all'); // 'all', 'serviced', 'never'
   const [serviceSubTypeFilter, setServiceSubTypeFilter] = useState<string>('all'); // 'all', specific last service_sub_type
   const [showRecentlyContacted, setShowRecentlyContacted] = useState(false);
@@ -198,7 +210,7 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
   const activeFilterCount = useMemo(() => {
     let n = 0;
     if (debouncedSearch.trim()) n++;
-    if (serviceFilter !== 'all') n++;
+    if (serviceFilter !== 'due') n++;
     if (serviceHistoryFilter !== 'all') n++;
     if (serviceSubTypeFilter !== 'all') n++;
     if (showRecentlyContacted) n++;
@@ -222,7 +234,12 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
     message?: string;
   } | null>(null);
   const [contactStatus, setContactStatus] = useState<string>('COMPLETED');
+  const [contactOutcome, setContactOutcome] = useState<string>('no_answer');
   const [contactNotes, setContactNotes] = useState('');
+  const [bookPromptIds, setBookPromptIds] = useState<Set<string>>(() => new Set());
+  const [newJobDialogOpen, setNewJobDialogOpen] = useState(false);
+  const [selectedCustomerForJob, setSelectedCustomerForJob] = useState<Customer | null>(null);
+  const [bookingCustomerId, setBookingCustomerId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [whatsappDialogOpen, setWhatsappDialogOpen] = useState(false);
@@ -360,15 +377,15 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
     }
   }, [fetchPage, hideHeader, authInitializing, user, isAdmin]);
 
-  // Lazy-load technicians only when report dialog is opened (saves one DB round-trip on page load)
+  // Lazy-load technicians only when report or new-job dialog is opened
   useEffect(() => {
-    if (!customerReportDialogOpen || technicians.length > 0) return;
+    if ((!customerReportDialogOpen && !newJobDialogOpen) || technicians.length > 0) return;
     const loadTechnicians = async () => {
       const { data, error } = await db.technicians.getList(500, { activeRosterOnly: false });
       if (!error && data) setTechnicians(data);
     };
     loadTechnicians();
-  }, [customerReportDialogOpen]);
+  }, [customerReportDialogOpen, newJobDialogOpen, technicians.length]);
 
   const recordCall = async (
     customerId: string,
@@ -410,6 +427,7 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
             daysSinceContact: 0,
             lastContactStatus: dbStatus,
             lastContactType: 'CALL',
+            lastContactNotes: notes?.trim() || c.lastContactNotes,
           };
         }
         return c;
@@ -427,20 +445,33 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
     setStatusDialogOpen(false);
     setPendingContact(null);
     setContactStatus('COMPLETED');
+    setContactOutcome('no_answer');
     setContactNotes('');
   };
 
   const handleStatusSubmit = async () => {
     if (!pendingContact) return;
 
+    const outcome = CALL_OUTCOMES.find((item) => item.id === contactOutcome);
+    const status = pendingContact.contactType === 'CALL' ? outcome?.status || contactStatus : contactStatus;
+    const noteParts = [
+      pendingContact.contactType === 'CALL' ? outcome?.label : null,
+      contactNotes.trim() || null,
+    ].filter(Boolean);
+    const notes = noteParts.join(' — ') || undefined;
+
     await recordCall(
       pendingContact.customerId,
       pendingContact.contactType,
       pendingContact.phoneNumber,
       pendingContact.message,
-      contactStatus,
-      contactNotes
+      status,
+      notes
     );
+
+    if (pendingContact.contactType === 'CALL' && contactOutcome === 'interested') {
+      setBookPromptIds((prev) => new Set(prev).add(pendingContact.customerId));
+    }
 
     handleStatusDialogClose();
   };
@@ -453,18 +484,35 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
       message
     });
     setContactStatus(contactType === 'CALL' ? 'NO_ANSWER' : 'COMPLETED');
+    setContactOutcome('no_answer');
     setContactNotes('');
     setStatusDialogOpen(true);
   };
 
-  const handleCall = (customer: CustomerWithHistory) => {
-    const phoneNumber = customer.phone?.replace(/\D/g, '');
+  const handleCall = (customer: CustomerWithHistory, phone?: string) => {
+    const phoneNumber = (phone || customer.phone || '').replace(/\D/g, '');
     if (phoneNumber) {
       window.open(`tel:${phoneNumber}`, '_self');
-      // Open status dialog after a short delay to allow call to initiate
       setTimeout(() => {
-        openStatusDialog(customer, 'CALL', customer.phone);
+        openStatusDialog(customer, 'CALL', phone || customer.phone);
       }, 500);
+    }
+  };
+
+  const handleBook = async (customer: CustomerWithHistory) => {
+    setBookingCustomerId(customer.id);
+    try {
+      const { data, error } = await db.customers.getById(customer.id);
+      if (error || !data) {
+        toast.error('Could not load customer for booking');
+        return;
+      }
+      setSelectedCustomerForJob(transformCustomerData(data));
+      setNewJobDialogOpen(true);
+    } catch {
+      toast.error('Could not load customer for booking');
+    } finally {
+      setBookingCustomerId(null);
     }
   };
 
@@ -488,7 +536,7 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
   const pageSelectableIds = useMemo(
     () =>
       pageRows
-        .filter((c) => String(c.phone || '').replace(/\D/g, '').length >= 10)
+        .filter((c) => callingBulkPhone(c).replace(/\D/g, '').length >= 10)
         .map((c) => c.id),
     [pageRows]
   );
@@ -512,7 +560,7 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
     setSelectedBulk((prev) => {
       const next = new Map(prev);
       for (const customer of pageRows) {
-        if (String(customer.phone || '').replace(/\D/g, '').length < 10) continue;
+        if (callingBulkPhone(customer).replace(/\D/g, '').length < 10) continue;
         if (checked) next.set(customer.id, customer);
         else next.delete(customer.id);
       }
@@ -522,7 +570,7 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
 
   const openBulkWhatsApp = (queue = Array.from(selectedBulk.values())) => {
     const withPhone = queue.filter(
-      (c) => String(c.phone || '').replace(/\D/g, '').length >= 10
+      (c) => callingBulkPhone(c).replace(/\D/g, '').length >= 10
     );
     if (!withPhone.length) {
       toast.error('Select at least one customer with a phone number');
@@ -558,13 +606,13 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
       setSelectedBulk((prev) => {
         const next = new Map(prev);
         for (const customer of rows) {
-          if (String(customer.phone || '').replace(/\D/g, '').length < 10) continue;
+          if (callingBulkPhone(customer).replace(/\D/g, '').length < 10) continue;
           next.set(customer.id, customer);
         }
         return next;
       });
       const withPhone = rows.filter(
-        (c) => String(c.phone || '').replace(/\D/g, '').length >= 10
+        (c) => callingBulkPhone(c).replace(/\D/g, '').length >= 10
       ).length;
       if (data.total > CALLING_WA_SELECT_CAP) {
         toast.message(
@@ -729,9 +777,12 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
 
   const formatShortDate = (dateString?: string) => {
     if (!dateString) return '—';
-    return new Date(dateString).toLocaleDateString('en-IN', {
+    const date = new Date(dateString);
+    const sameYear = date.getFullYear() === new Date().getFullYear();
+    return date.toLocaleDateString('en-IN', {
       day: '2-digit',
       month: 'short',
+      ...(sameYear ? {} : { year: 'numeric' }),
     });
   };
 
@@ -752,7 +803,8 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
   const renderTouchHistoryMeta = (
     dateString?: string,
     status?: string | null,
-    emptyLabel = 'Never'
+    emptyLabel = 'Never',
+    contactType: 'CALL' | 'WHATSAPP' = 'CALL'
   ) => {
     if (!dateString) {
       return <span className="text-muted-foreground">{emptyLabel}</span>;
@@ -763,7 +815,7 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
           <span className="sm:hidden">{formatShortDate(dateString)}</span>
           <span className="hidden sm:inline">{formatDate(dateString)}</span>
         </span>
-        {status ? getStatusBadge(status, true) : null}
+        {status ? getStatusBadge(status, true, contactType) : null}
       </span>
     );
   };
@@ -776,15 +828,27 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
     return 'bg-red-500';
   };
 
-  const getStatusBadge = (status?: string | null, compact = false) => {
+  const getStatusBadge = (
+    status?: string | null,
+    compact = false,
+    contactType: 'CALL' | 'WHATSAPP' = 'CALL'
+  ) => {
     if (!status) return null;
 
     const normalized = normalizeCallHistoryStatus(status);
     const statusConfig: Record<string, { label: string; className: string; icon: React.ReactNode }> = {
-      'COMPLETED': { label: 'Sent', className: 'bg-green-100 text-green-800', icon: <CheckCircle2 className="w-2.5 h-2.5 mr-0.5" /> },
+      'COMPLETED': {
+        label: contactType === 'WHATSAPP' ? 'Sent' : 'Answered',
+        className: 'bg-green-100 text-green-800',
+        icon: <CheckCircle2 className="w-2.5 h-2.5 mr-0.5" />,
+      },
       'NO_ANSWER': { label: 'No answer', className: 'bg-yellow-100 text-yellow-800', icon: <XCircle className="w-2.5 h-2.5 mr-0.5" /> },
       'BUSY': { label: 'Busy', className: 'bg-orange-100 text-orange-800', icon: <Phone className="w-2.5 h-2.5 mr-0.5" /> },
-      'FAILED': { label: 'Failed', className: 'bg-red-100 text-red-800', icon: <XCircle className="w-2.5 h-2.5 mr-0.5" /> },
+      'FAILED': {
+        label: contactType === 'WHATSAPP' ? 'Failed' : 'Not interested',
+        className: 'bg-red-100 text-red-800',
+        icon: <XCircle className="w-2.5 h-2.5 mr-0.5" />,
+      },
     };
 
     const config = statusConfig[normalized] || { label: status, className: 'bg-gray-100 text-foreground', icon: null };
@@ -803,21 +867,6 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
         {config.label}
       </Badge>
     );
-  };
-
-  const getStatusOptions = (contactType: 'CALL' | 'WHATSAPP' | 'SMS' | 'EMAIL') => {
-    if (contactType === 'CALL') {
-      return [
-        { value: 'COMPLETED', label: 'Answered' },
-        { value: 'NO_ANSWER', label: 'No Answer' },
-        { value: 'BUSY', label: 'Busy' },
-        { value: 'FAILED', label: 'Failed' },
-      ];
-    }
-    return [
-      { value: 'COMPLETED', label: 'Sent' },
-      { value: 'FAILED', label: 'Failed' },
-    ];
   };
 
   const callingTotalPages = Math.max(1, Math.ceil(totalCount / itemsPerPage));
@@ -869,8 +918,8 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
               <div className="flex items-center">
                 <Phone className="w-6 h-6 sm:w-8 sm:h-8 text-blue-600 mr-2 sm:mr-3 shrink-0" />
                 <div>
-                  <h1 className="text-lg sm:text-xl font-bold text-foreground">Customer Calling & Messaging</h1>
-                  <p className="text-xs sm:text-sm text-muted-foreground">Contact customers for service reminders</p>
+                  <h1 className="text-lg sm:text-xl font-bold text-foreground">Calling</h1>
+                  <p className="text-xs sm:text-sm text-muted-foreground">Remind due customers and book visits</p>
                 </div>
               </div>
               
@@ -891,39 +940,49 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
       )}
 
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-3 sm:py-6 lg:py-8 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        {/* Filters — collapsible on mobile */}
-        <Card className="mb-3 sm:mb-6 rounded-xl overflow-hidden">
-          <Collapsible open={filtersOpen || isMdUp} onOpenChange={setFiltersOpen}>
-            <div className="flex items-center justify-between gap-2 p-3 sm:px-6 sm:pt-6 sm:pb-0 border-b border-border/50 md:border-0">
-              <CollapsibleTrigger asChild className="md:pointer-events-none md:flex-1">
-                <button
-                  type="button"
-                  className="flex flex-1 items-center gap-2 text-left min-h-[44px] touch-manipulation md:cursor-default"
-                >
-                  <Filter className="w-4 h-4 sm:w-5 sm:h-5 text-muted-foreground shrink-0" />
-                  <span className="font-semibold text-sm sm:text-base">Filters</span>
-                  {activeFilterCount > 0 && (
-                    <Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-semibold">
-                      {activeFilterCount}
-                    </Badge>
-                  )}
-                  <ChevronDown
-                    className={cn(
-                      'w-4 h-4 ml-auto text-muted-foreground transition-transform md:hidden',
-                      (filtersOpen || isMdUp) && 'rotate-180'
-                    )}
-                  />
-                </button>
-              </CollapsibleTrigger>
-              {activeFilterCount > 0 && (
+        <div className="mb-3 flex items-center gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search className="absolute left-2.5 top-3 h-4 w-4 text-muted-foreground/70" />
+            <Input
+              id="search"
+              placeholder="Search name, phone, ID..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="h-11 pl-8"
+            />
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 shrink-0 px-3 md:hidden"
+            onClick={() => setFiltersOpen(true)}
+          >
+            <Filter className="w-4 h-4 mr-1.5" />
+            Filters
+            {activeFilterCount > 0 ? (
+              <Badge variant="secondary" className="ml-1.5 h-5 px-1.5 text-[10px] font-semibold">
+                {activeFilterCount}
+              </Badge>
+            ) : null}
+          </Button>
+        </div>
+
+        <Card className="mb-3 hidden rounded-xl overflow-hidden md:block">
+          <CardContent className="pt-4 pb-4 sm:pb-6">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Filter className="w-4 h-4 text-muted-foreground" />
+                <span className="font-semibold text-sm">Filters</span>
+              </div>
+              {activeFilterCount > 0 ? (
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="h-9 text-xs shrink-0 md:hidden"
+                  className="h-9 text-xs"
                   onClick={() => {
                     setSearchTerm('');
-                    setServiceFilter('all');
+                    setServiceFilter('due');
                     setServiceHistoryFilter('all');
                     setServiceSubTypeFilter('all');
                     setShowRecentlyContacted(false);
@@ -931,27 +990,11 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
                     setPrefilterFilter('all');
                   }}
                 >
-                  Clear
+                  Reset to Due now
                 </Button>
-              )}
+              ) : null}
             </div>
-            <CollapsibleContent className="md:block">
-              <CardContent className="pt-3 sm:pt-4 pb-4 sm:pb-6">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-              <div>
-                <Label htmlFor="search">Search</Label>
-                <div className="relative">
-                  <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground/70" />
-                  <Input
-                    id="search"
-                    placeholder="Search by name, phone, ID..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="pl-8"
-                  />
-                </div>
-              </div>
-
               <div>
                 <Label htmlFor="serviceFilter">Last Service</Label>
                 <Select value={serviceFilter} onValueChange={setServiceFilter}>
@@ -959,6 +1002,7 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
+                    <SelectItem value="due">Due now (3+ months)</SelectItem>
                     <SelectItem value="all">All Customers</SelectItem>
                     <SelectItem value="3months">3-6 Months Ago</SelectItem>
                     <SelectItem value="6months">6-12 Months Ago</SelectItem>
@@ -1018,7 +1062,7 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="hide">Hide (Skip if contacted within {recentContactDays} days)</SelectItem>
+                    <SelectItem value="hide">Hide if called or WhatsApped within {recentContactDays} days</SelectItem>
                     <SelectItem value="show">Show All</SelectItem>
                   </SelectContent>
                 </Select>
@@ -1069,56 +1113,50 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
               </div>
 
             </div>
-              </CardContent>
-            </CollapsibleContent>
-          </Collapsible>
-        </Card>
-
-        {/* Stats — single strip on mobile, cards on desktop */}
-        <Card className="rounded-xl overflow-hidden mb-3 sm:mb-6 md:hidden">
-          <CardContent className="p-0 flex divide-x divide-border">
-            <div className="flex-1 min-w-0 px-2 py-3 text-center">
-              <div className="text-base font-bold tabular-nums truncate">{totalCount.toLocaleString()}</div>
-              <div className="text-[10px] text-muted-foreground mt-0.5">To contact</div>
-            </div>
-            <div className="flex-1 min-w-0 px-2 py-3 text-center">
-              <div className="text-base font-bold text-green-600 tabular-nums">{stats.overOneYear.toLocaleString()}</div>
-              <div className="text-[10px] text-muted-foreground mt-0.5">1+ year</div>
-            </div>
-            <div className="flex-1 min-w-0 px-2 py-3 text-center">
-              <div className="text-base font-bold text-orange-600 tabular-nums">{stats.sixToTwelve.toLocaleString()}</div>
-              <div className="text-[10px] text-muted-foreground mt-0.5">6–12 mo</div>
-            </div>
           </CardContent>
         </Card>
-        <div className="hidden md:grid md:grid-cols-3 gap-4 mb-6">
-          <Card className="rounded-xl">
-            <CardContent className="p-3 sm:p-4">
-              <div className="text-lg sm:text-2xl font-bold text-foreground tabular-nums">{totalCount.toLocaleString()}</div>
-              <div className="text-[11px] sm:text-sm text-muted-foreground leading-tight mt-0.5">To contact</div>
-            </CardContent>
-          </Card>
-          <Card className="rounded-xl">
-            <CardContent className="p-3 sm:p-4">
-              <div className="text-lg sm:text-2xl font-bold text-green-600 tabular-nums">
-                {stats.overOneYear.toLocaleString()}
+
+        <div className="mb-3 grid grid-cols-2 gap-2 md:grid-cols-4">
+          {(
+            [
+              { id: 'due', label: 'Due now', hint: '3+ months', on: serviceFilter === 'due' && statusFilter === 'all' },
+              { id: '6months', label: '6–12 months', hint: stats.sixToTwelve.toLocaleString(), on: serviceFilter === '6months' },
+              { id: '1year', label: '1+ year', hint: stats.overOneYear.toLocaleString(), on: serviceFilter === '1year' },
+              { id: 'never', label: 'Never contacted', hint: 'No call yet', on: statusFilter === 'never' },
+            ] as const
+          ).map((queue) => (
+            <button
+              key={queue.id}
+              type="button"
+              onClick={() => {
+                if (queue.id === 'never') {
+                  setStatusFilter('never');
+                  setServiceFilter('all');
+                } else {
+                  setStatusFilter('all');
+                  setServiceFilter(queue.id);
+                }
+                setCurrentPage(1);
+              }}
+              className={cn(
+                'rounded-xl border px-3 py-2.5 text-left touch-manipulation min-h-[44px]',
+                queue.on
+                  ? 'border-foreground bg-foreground text-background'
+                  : 'border-border bg-card text-foreground hover:bg-muted/60'
+              )}
+            >
+              <div className="text-sm font-semibold leading-tight">{queue.label}</div>
+              <div className={cn('mt-0.5 text-[11px]', queue.on ? 'text-background/80' : 'text-muted-foreground')}>
+                {queue.id === 'due' && queue.on ? `${totalCount.toLocaleString()} to remind` : queue.hint}
               </div>
-              <div className="text-[11px] sm:text-sm text-muted-foreground leading-tight mt-0.5">Over 1 year</div>
-            </CardContent>
-          </Card>
-          <Card className="rounded-xl">
-            <CardContent className="p-3 sm:p-4">
-              <div className="text-lg sm:text-2xl font-bold text-orange-600 tabular-nums">
-                {stats.sixToTwelve.toLocaleString()}
-              </div>
-              <div className="text-[11px] sm:text-sm text-muted-foreground leading-tight mt-0.5">6–12 months</div>
-            </CardContent>
-          </Card>
+            </button>
+          ))}
         </div>
 
         <div className="flex gap-1.5 overflow-x-auto pb-3 sm:pb-4 -mx-1 px-1">
           {(
             [
+              { id: 'due', label: 'Due now' },
               { id: '3months', label: 'Prefilter due' },
               { id: '6months', label: 'Carbon due' },
               { id: '1year', label: 'Membrane due' },
@@ -1130,11 +1168,12 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
                 key={chip.id}
                 type="button"
                 onClick={() => {
-                  setServiceFilter(on ? 'all' : chip.id);
+                  setStatusFilter('all');
+                  setServiceFilter(on && chip.id !== 'due' ? 'due' : chip.id);
                   setCurrentPage(1);
                 }}
                 className={cn(
-                  'h-9 shrink-0 rounded-full border px-3 text-xs font-medium touch-manipulation',
+                  'h-11 shrink-0 rounded-full border px-3 text-xs font-medium touch-manipulation',
                   on
                     ? 'border-foreground bg-foreground text-background'
                     : 'border-border bg-card text-muted-foreground hover:bg-muted/70'
@@ -1152,7 +1191,7 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
             <Card>
               <CardContent className="p-8 text-center">
                 <p className="text-muted-foreground">No customers found matching your filters.</p>
-                <p className="text-sm text-muted-foreground/70 mt-2">Try setting Service History to &quot;All Customers&quot;.</p>
+                <p className="text-sm text-muted-foreground/70 mt-2">Try Due now, or show recently contacted customers.</p>
               </CardContent>
             </Card>
           ) : (
@@ -1255,9 +1294,12 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
               {pageRows.map((customer) => {
                 const serviceDays = customer.daysSinceService;
                 const filterDue = suggestCallingFilterDue(serviceDays);
+                const lastTouchDays = [customer.daysSinceContact, customer.daysSinceWhatsApp]
+                  .filter((value): value is number => value != null)
+                  .sort((a, b) => a - b)[0];
                 const recentlyContacted =
-                  customer.daysSinceContact != null &&
-                  customer.daysSinceContact < recentContactDays;
+                  lastTouchDays != null && lastTouchDays < recentContactDays;
+                const offerBook = bookPromptIds.has(customer.id);
 
                 return (
               <Card
@@ -1265,60 +1307,64 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
                 className="overflow-hidden border-border/60 shadow-none sm:shadow-sm rounded-xl"
               >
                 <CardContent className="p-0">
-                  {/* Header */}
-                  <div className="flex items-center gap-2 px-3 pt-2.5 pb-2">
+                  <div className="flex items-start gap-2 px-3 pt-3 pb-2">
                     <Checkbox
                       checked={selectedBulk.has(customer.id)}
-                      disabled={String(customer.phone || '').replace(/\D/g, '').length < 10}
+                      disabled={callingBulkPhone(customer).replace(/\D/g, '').length < 10}
                       onCheckedChange={(v) => toggleBulkCustomer(customer, v === true)}
                       aria-label={`Select ${customer.fullName}`}
-                      className="shrink-0"
+                      className="mt-1 shrink-0"
                     />
-                    <span className="shrink-0 font-mono text-[10px] font-semibold text-blue-700 bg-blue-50/80 px-1.5 py-0.5 rounded">
-                      {customer.customerId}
-                    </span>
-                    <h3
-                      className={`flex-1 min-w-0 text-sm font-semibold leading-tight truncate ${
-                        customerNameClassName(customer) || 'text-foreground'
-                      }`}
-                    >
-                      {customer.fullName}
-                    </h3>
-                    {recentlyContacted && (
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <h3
+                          className={`min-w-0 flex-1 text-sm font-semibold leading-tight truncate ${
+                            customerNameClassName(customer) || 'text-foreground'
+                          }`}
+                        >
+                          {customer.fullName}
+                        </h3>
+                        {filterDue.badge ? (
+                          <span className="shrink-0 rounded bg-violet-600 px-1.5 py-0.5 text-[10px] font-medium text-white whitespace-nowrap">
+                            {filterDue.badge}
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">{customer.customerId}</p>
+                    </div>
+                    {recentlyContacted && lastTouchDays != null ? (
                       <span className="shrink-0 text-[10px] text-amber-700 font-medium">
-                        {formatDaysAgo(customer.daysSinceContact!)} ago
+                        {formatDaysAgo(lastTouchDays)} ago
                       </span>
-                    )}
+                    ) : null}
                   </div>
 
                   <div className="px-3 pb-2 space-y-1.5">
                     <button
                       type="button"
-                      className="flex w-full items-center gap-2 text-sm text-foreground py-1 touch-manipulation text-left"
+                      className="flex min-h-[44px] w-full items-center gap-2 text-sm text-foreground touch-manipulation text-left"
                       onClick={() => handleCall(customer)}
                     >
-                      <Phone className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                      <span className="truncate font-medium">{customer.phone}</span>
-                      {customer.alternatePhone && (
-                        <span className="text-[11px] text-muted-foreground truncate hidden sm:inline">
-                          / {customer.alternatePhone}
-                        </span>
-                      )}
+                      <Phone className="w-4 h-4 text-blue-600 shrink-0" />
+                      <span className="truncate font-medium">{customer.phone || 'No primary phone'}</span>
                     </button>
+                    {customer.alternatePhone ? (
+                      <button
+                        type="button"
+                        className="flex min-h-[44px] w-full items-center gap-2 text-sm text-foreground touch-manipulation text-left"
+                        onClick={() => handleCall(customer, customer.alternatePhone)}
+                      >
+                        <Phone className="w-4 h-4 text-blue-600 shrink-0" />
+                        <span className="truncate font-medium">{customer.alternatePhone}</span>
+                        <span className="text-[11px] text-muted-foreground">Alternate</span>
+                      </button>
+                    ) : null}
 
-                    {customer.email && (
-                      <div className="flex items-center gap-2 text-[11px] text-muted-foreground min-w-0 pl-5 sm:pl-0">
-                        <Mail className="w-3 h-3 shrink-0 sm:hidden" />
-                        <span className="truncate">{customer.email}</span>
-                      </div>
-                    )}
-
-                    {/* Compact meta strip — single line per row on mobile */}
                     <div className="rounded-lg border border-border/50 bg-muted/20 text-[11px] divide-y divide-border/40">
                       <div className="flex items-center justify-between gap-2 px-2.5 py-2">
                         <span className="text-muted-foreground flex items-center gap-1 shrink-0">
                           <Calendar className="w-3 h-3" />
-                          Service
+                          Last service
                         </span>
                         <span className="inline-flex items-center justify-end gap-1 min-w-0 max-w-[68%] sm:max-w-none">
                           <span className="font-medium text-foreground truncate whitespace-nowrap">
@@ -1333,18 +1379,13 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
                               <span className="hidden sm:inline">{formatDaysAgo(serviceDays)}</span>
                             </span>
                           )}
-                          {filterDue.badge ? (
-                            <span className="shrink-0 rounded bg-violet-600 px-1 py-px text-[9px] font-medium text-white whitespace-nowrap">
-                              {filterDue.badge}
-                            </span>
-                          ) : null}
                         </span>
                       </div>
 
                       <div className="flex items-center justify-between gap-2 px-2.5 py-2">
                         <span className="text-muted-foreground flex items-center gap-1 shrink-0">
                           <Phone className="w-3 h-3 text-blue-600" />
-                          Call
+                          Last call
                         </span>
                         {renderTouchHistoryMeta(customer.lastContacted, customer.lastContactStatus)}
                       </div>
@@ -1352,63 +1393,83 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
                       <div className="flex items-center justify-between gap-2 px-2.5 py-2">
                         <span className="text-muted-foreground flex items-center gap-1 shrink-0">
                           <WhatsAppIcon className="w-3 h-3 text-green-600" />
-                          WhatsApp
+                          Last WhatsApp
                         </span>
-                        {renderTouchHistoryMeta(customer.lastWhatsAppAt, customer.lastWhatsAppStatus, '—')}
+                        {renderTouchHistoryMeta(customer.lastWhatsAppAt, customer.lastWhatsAppStatus, '—', 'WHATSAPP')}
                       </div>
                     </div>
+                    {customer.lastContactNotes ? (
+                      <p className="text-[11px] text-muted-foreground leading-snug">
+                        Note: <span className="text-foreground">{customer.lastContactNotes}</span>
+                      </p>
+                    ) : null}
                   </div>
 
-                  {/* Actions — icon-only on mobile, labels on sm+ */}
                   <div className="grid grid-cols-4 gap-1.5 px-2.5 py-2 border-t border-border/40 bg-muted/10">
                     <Button
                       size="sm"
                       variant="ghost"
                       onClick={() => handleCall(customer)}
-                      className="h-9 px-0 touch-manipulation flex items-center justify-center rounded-lg text-blue-700 hover:bg-blue-50 hover:text-blue-800"
-                      title="Call"
+                      className="h-11 px-1 touch-manipulation flex flex-col items-center justify-center gap-0.5 rounded-lg text-blue-700 hover:bg-blue-50 hover:text-blue-800"
                     >
                       <Phone className="w-4 h-4 shrink-0" />
-                      <span className="sr-only">Call</span>
+                      <span className="text-[10px] font-medium">Call</span>
                     </Button>
                     <Button
                       size="sm"
                       variant="ghost"
                       onClick={() => handleWhatsApp(customer)}
-                      className="h-9 px-0 touch-manipulation flex items-center justify-center rounded-lg text-green-700 hover:bg-green-50 hover:text-green-800"
-                      title="WhatsApp"
+                      className="h-11 px-1 touch-manipulation flex flex-col items-center justify-center gap-0.5 rounded-lg text-green-700 hover:bg-green-50 hover:text-green-800"
                     >
                       <WhatsAppIcon className="w-4 h-4 shrink-0" />
-                      <span className="sr-only">WhatsApp</span>
+                      <span className="text-[10px] font-medium">WhatsApp</span>
                     </Button>
                     <Button
                       size="sm"
-                      variant="ghost"
-                      onClick={() => handleViewPhotos(customer)}
-                      disabled={isLoadingPhotos && selectedCustomerForPhotos?.id === customer.id}
-                      className="h-9 px-0 touch-manipulation flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/60"
-                      title="Photos"
-                    >
-                      {isLoadingPhotos && selectedCustomerForPhotos?.id === customer.id ? (
-                        <div className="w-4 h-4 border-2 border-gray-400 border-t-transparent rounded-full animate-spin shrink-0" />
-                      ) : (
-                        <Camera className="w-4 h-4 shrink-0" />
+                      variant={offerBook ? 'default' : 'ghost'}
+                      onClick={() => void handleBook(customer)}
+                      disabled={bookingCustomerId === customer.id}
+                      className={cn(
+                        'h-11 px-1 touch-manipulation flex flex-col items-center justify-center gap-0.5 rounded-lg',
+                        offerBook
+                          ? 'bg-blue-600 text-white hover:bg-blue-700'
+                          : 'text-foreground hover:bg-muted/60'
                       )}
-                      <span className="sr-only">Photos</span>
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => {
-                        setSelectedCustomerForReport(customer);
-                        setCustomerReportDialogOpen(true);
-                      }}
-                      className="h-9 px-0 touch-manipulation flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/60"
-                      title="Report"
                     >
-                      <FileText className="w-4 h-4 shrink-0" />
-                      <span className="sr-only">Report</span>
+                      {bookingCustomerId === customer.id ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <CalendarPlus className="w-4 h-4 shrink-0" />
+                      )}
+                      <span className="text-[10px] font-medium">Book</span>
                     </Button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-11 px-1 touch-manipulation flex flex-col items-center justify-center gap-0.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/60"
+                        >
+                          <MoreHorizontal className="w-4 h-4 shrink-0" />
+                          <span className="text-[10px] font-medium">More</span>
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => void handleViewPhotos(customer)}>
+                          <Camera className="w-4 h-4 mr-2" />
+                          Photos
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onClick={() => {
+                            setSelectedCustomerForReport(customer);
+                            setCustomerReportDialogOpen(true);
+                          }}
+                        >
+                          <FileText className="w-4 h-4 mr-2" />
+                          Report
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </div>
                 </CardContent>
               </Card>
@@ -1482,9 +1543,13 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
               ? 'filter_due'
               : 'service_due'
           }
-          serviceWhenLabel={
-            suggestCallingFilterDue(selectedCustomerForWhatsApp.daysSinceService).whenLabel
-          }
+          serviceWhenLabel={callingWhenLabelForTemplate(
+            suggestCallingFilterDue(selectedCustomerForWhatsApp.daysSinceService).due
+              ? 'filter_due'
+              : 'service_due',
+            selectedCustomerForWhatsApp.daysSinceService
+          )}
+          lastServiceDate={selectedCustomerForWhatsApp.lastServiceDate}
           messageContext={waMessageContext || undefined}
           onSent={async ({ phone, message }) => {
             await recordCall(
@@ -1496,6 +1561,7 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
               undefined,
               { quiet: true }
             );
+            setBookPromptIds((prev) => new Set(prev).add(selectedCustomerForWhatsApp.id));
           }}
         />
       )}
@@ -1507,72 +1573,190 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
           if (!open) setBulkQueue([]);
         }}
         customers={bulkQueue}
-        defaultTemplate={serviceFilter === 'all' ? 'service_due' : 'filter_due'}
+        defaultTemplate={serviceFilter === 'all' || serviceFilter === 'never' ? 'service_due' : 'filter_due'}
         onRecordSent={async (customerId, phone, message) => {
           await recordCall(customerId, 'WHATSAPP', phone, message, 'COMPLETED', undefined, {
             quiet: true,
           });
+          setBookPromptIds((prev) => new Set(prev).add(customerId));
         }}
       />
 
-      {/* Status Dialog */}
-      <Dialog open={statusDialogOpen} onOpenChange={handleStatusDialogClose}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Record Contact Status</DialogTitle>
-            <DialogDescription>
-              Please confirm the status of your contact attempt
-            </DialogDescription>
-          </DialogHeader>
-          
-          <div className="space-y-4 py-4">
-            {pendingContact && (
-              <>
-                <div>
-                  <Label>Contact Type</Label>
-                  <p className="text-sm text-muted-foreground capitalize">{pendingContact.contactType.toLowerCase()}</p>
-                </div>
-
-                <div>
-                  <Label htmlFor="contactStatus">Status *</Label>
-                  <Select value={contactStatus} onValueChange={setContactStatus}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {getStatusOptions(pendingContact.contactType).map(option => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div>
-                  <Label htmlFor="contactNotes">Notes (Optional)</Label>
-                  <Textarea
-                    id="contactNotes"
-                    value={contactNotes}
-                    onChange={(e) => setContactNotes(e.target.value)}
-                    placeholder="Add any notes about this contact..."
-                    rows={3}
-                  />
-                </div>
-              </>
-            )}
+      <Sheet open={statusDialogOpen} onOpenChange={(open) => { if (!open) handleStatusDialogClose(); }}>
+        <SheetContent side="bottom" className="rounded-t-2xl pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+          <SheetHeader>
+            <SheetTitle>Call outcome</SheetTitle>
+            <SheetDescription>Save what happened on this call. Interested customers can be booked next.</SheetDescription>
+          </SheetHeader>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            {CALL_OUTCOMES.map((outcome) => (
+              <button
+                key={outcome.id}
+                type="button"
+                onClick={() => setContactOutcome(outcome.id)}
+                className={cn(
+                  'min-h-[44px] rounded-lg border px-3 py-2 text-sm font-medium touch-manipulation',
+                  contactOutcome === outcome.id
+                    ? 'border-foreground bg-foreground text-background'
+                    : 'border-border bg-card hover:bg-muted/60'
+                )}
+              >
+                {outcome.label}
+              </button>
+            ))}
           </div>
-
-          <DialogFooter>
-            <Button variant="outline" onClick={handleStatusDialogClose}>
+          <div className="mt-4 space-y-2">
+            <Label htmlFor="contactNotes">Note</Label>
+            <Textarea
+              id="contactNotes"
+              value={contactNotes}
+              onChange={(e) => setContactNotes(e.target.value)}
+              placeholder="Optional short note"
+              rows={3}
+            />
+          </div>
+          <SheetFooter className="mt-4 gap-2">
+            <Button variant="outline" className="h-11" onClick={handleStatusDialogClose}>
               Cancel
             </Button>
-            <Button onClick={handleStatusSubmit} className="">
-              Save Status
+            <Button className="h-11" onClick={() => void handleStatusSubmit()}>
+              Save outcome
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
+
+      <Sheet open={filtersOpen && !isMdUp} onOpenChange={setFiltersOpen}>
+        <SheetContent side="bottom" className="max-h-[88vh] overflow-y-auto rounded-t-2xl pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+          <SheetHeader>
+            <SheetTitle>Filters</SheetTitle>
+            <SheetDescription>Due now hides customers called or WhatsApped in the last {recentContactDays} days.</SheetDescription>
+          </SheetHeader>
+          <div className="mt-4 grid grid-cols-1 gap-3">
+            <div>
+              <Label htmlFor="serviceFilterMobile">Last Service</Label>
+              <Select value={serviceFilter} onValueChange={setServiceFilter}>
+                <SelectTrigger id="serviceFilterMobile">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="due">Due now (3+ months)</SelectItem>
+                  <SelectItem value="all">All Customers</SelectItem>
+                  <SelectItem value="3months">3-6 Months Ago</SelectItem>
+                  <SelectItem value="6months">6-12 Months Ago</SelectItem>
+                  <SelectItem value="1year">1+ Year Ago</SelectItem>
+                  <SelectItem value="never">Never Serviced</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="serviceHistoryFilterMobile">Service History</Label>
+              <Select value={serviceHistoryFilter} onValueChange={setServiceHistoryFilter}>
+                <SelectTrigger id="serviceHistoryFilterMobile">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Customers</SelectItem>
+                  <SelectItem value="serviced">Customers we have serviced</SelectItem>
+                  <SelectItem value="never">Never serviced (no completed job)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="recentContactMobile">Recently contacted</Label>
+              <Select
+                value={showRecentlyContacted ? 'show' : 'hide'}
+                onValueChange={(value) => setShowRecentlyContacted(value === 'show')}
+              >
+                <SelectTrigger id="recentContactMobile">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="hide">Hide if called or WhatsApped within {recentContactDays} days</SelectItem>
+                  <SelectItem value="show">Show All</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="recentDaysMobile">Recent Contact Days</Label>
+              <Input
+                id="recentDaysMobile"
+                type="number"
+                value={recentContactDays}
+                onChange={(e) => setRecentContactDays(parseInt(e.target.value) || 7)}
+                min="1"
+                max="30"
+              />
+            </div>
+            <div>
+              <Label htmlFor="statusFilterMobile">Contact Status</Label>
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger id="statusFilterMobile">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Status</SelectItem>
+                  <SelectItem value="never">Never Contacted</SelectItem>
+                  <SelectItem value="COMPLETED">Completed / Sent</SelectItem>
+                  <SelectItem value="NO_ANSWER">No Answer</SelectItem>
+                  <SelectItem value="BUSY">Busy</SelectItem>
+                  <SelectItem value="FAILED">Failed</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="prefilterFilterMobile">Prefilter</Label>
+              <Select value={prefilterFilter} onValueChange={setPrefilterFilter}>
+                <SelectTrigger id="prefilterFilterMobile">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All</SelectItem>
+                  <SelectItem value="yes">Has Prefilter</SelectItem>
+                  <SelectItem value="no">No Prefilter</SelectItem>
+                  <SelectItem value="unknown">Unknown</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <SheetFooter className="mt-4 gap-2">
+            <Button
+              variant="outline"
+              className="h-11"
+              onClick={() => {
+                setServiceFilter('due');
+                setServiceHistoryFilter('all');
+                setServiceSubTypeFilter('all');
+                setShowRecentlyContacted(false);
+                setStatusFilter('all');
+                setPrefilterFilter('all');
+              }}
+            >
+              Reset to Due now
+            </Button>
+            <Button className="h-11" onClick={() => setFiltersOpen(false)}>
+              Show list
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
+
+      {selectedCustomerForJob && (
+        <NewJobDialog
+          open={newJobDialogOpen}
+          onOpenChange={(open) => {
+            setNewJobDialogOpen(open);
+            if (!open) setSelectedCustomerForJob(null);
+          }}
+          customer={selectedCustomerForJob}
+          technicians={technicians}
+          onJobCreated={(job) => {
+            toast.success(
+              job?.job_number ? `Job ${job.job_number} booked` : 'Job booked'
+            );
+          }}
+        />
+      )}
 
       {/* Customer Photo Gallery Dialog */}
       {selectedCustomerForPhotos && (
