@@ -27,6 +27,8 @@ BEGIN
     WHERE m.direction = 'inbound'
       AND m.created_at > v_since
       AND coalesce(m.phone_e164, '') <> ''
+      AND coalesce(m.template_name, '') <> 'crm_bot_flow'
+      AND lower(trim(coalesce(m.body, ''))) <> 'book now'
   ),
   counted AS (
     SELECT

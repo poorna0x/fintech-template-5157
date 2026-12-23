@@ -961,23 +961,24 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
         const summary = await fetchWhatsAppInboxUnreadSummary(supabase);
         if (summary) {
           applyWhatsAppUnreadSummary(summary);
-          setUnreadCounts(summary.perPhone);
           dispatchWhatsAppUnreadChanged(summary.total, summary.chats);
-        } else {
-          void fetchWhatsAppUnreadMessageCounts(supabase, result.threads, map).then((counts) => {
-            if (!counts || !Object.keys(counts).length) return;
-            setUnreadCounts((prev) => {
-              const next = { ...prev, ...counts };
-              for (const t of result.threads) {
-                if (!isWhatsAppThreadUnread(t, map)) {
-                  delete next[t.phone_e164];
-                }
-              }
-              saveWhatsAppUnreadCounts(next);
-              return next;
-            });
-          });
         }
+        void fetchWhatsAppUnreadMessageCounts(supabase, result.threads, map).then((counts) => {
+          if (!counts || !Object.keys(counts).length) {
+            if (summary) setUnreadCounts(summary.perPhone);
+            return;
+          }
+          setUnreadCounts((prev) => {
+            const next = { ...prev, ...counts };
+            for (const t of result.threads) {
+              if (!isWhatsAppThreadUnread(t, map)) {
+                delete next[t.phone_e164];
+              }
+            }
+            saveWhatsAppUnreadCounts(next);
+            return next;
+          });
+        });
       }
     } finally {
       if (!opts?.soft) setLoading(false);
@@ -2835,7 +2836,8 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
                 {filteredThreads.map((t) => {
                   const active = t.phone_e164 === selectedPhone;
                   const open = isWithinCustomerServiceWindow(t.inbound_at);
-                  const unread = isWhatsAppThreadUnread(t, readMap);
+                  const unread =
+                    unreadMessageCountForThread(t, readMap, unreadCounts) > 0;
                   const needsHuman = threadNeedsHumanReply(t.last_body);
                   const failed =
                     t.has_failed ||

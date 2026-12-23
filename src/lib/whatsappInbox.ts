@@ -458,13 +458,13 @@ export function saveWhatsAppUnreadCounts(counts: Record<string, number>): void {
 
 /** Inbound messages after the thread's read watermark (or all listed if never read). */
 export function countInboundUnreadInMessages(
-  messages: Pick<WhatsAppMessageRow, 'direction' | 'created_at'>[],
+  messages: Pick<WhatsAppMessageRow, 'direction' | 'created_at' | 'msg_type' | 'template_name' | 'body'>[],
   readAt: string | null | undefined
 ): number {
   const readMs = readAt ? new Date(readAt).getTime() : 0;
   let n = 0;
   for (const m of messages) {
-    if (m.direction !== 'inbound') continue;
+    if (!isUnreadCountableInbound(m)) continue;
     const t = new Date(m.created_at).getTime();
     if (!Number.isFinite(t)) continue;
     if (readMs && t <= readMs) continue;
@@ -480,8 +480,11 @@ export function unreadMessageCountForThread(
 ): number {
   if (!isWhatsAppThreadUnread(thread, readMap)) return 0;
   const phone = String(thread.phone_e164 || '').replace(/\D/g, '');
-  const n = counts[phone];
-  return n && n > 0 ? n : 1;
+  if (Object.prototype.hasOwnProperty.call(counts, phone)) {
+    const n = Math.floor(Number(counts[phone]));
+    return n > 0 ? Math.min(n, 999) : 0;
+  }
+  return 1;
 }
 
 /** Sum of per-chat unread message counts (fallback 1 per unread chat). */
@@ -632,7 +635,7 @@ export async function fetchWhatsAppUnreadMessageCounts(
 
   const { data, error } = await supabaseClient
     .from('whatsapp_messages')
-    .select('phone_e164, created_at')
+    .select('phone_e164, created_at, direction, msg_type, template_name, body')
     .in('phone_e164', phones)
     .eq('direction', 'inbound')
     .gt('created_at', new Date(sinceMs).toISOString())
@@ -647,6 +650,7 @@ export async function fetchWhatsAppUnreadMessageCounts(
   for (const row of data || []) {
     const phone = String(row.phone_e164 || '').replace(/\D/g, '');
     if (!phone || !(phone in counts)) continue;
+    if (!isUnreadCountableInbound(row)) continue;
     const readAt = readMap[phone];
     const createdMs = new Date(row.created_at).getTime();
     if (!Number.isFinite(createdMs)) continue;
@@ -657,9 +661,6 @@ export async function fetchWhatsAppUnreadMessageCounts(
     counts[phone] += 1;
   }
 
-  for (const phone of phones) {
-    if (!counts[phone]) counts[phone] = 1;
-  }
   return counts;
 }
 
@@ -2317,6 +2318,19 @@ export function isBotFlowAdminAlertSkip(
   if (blob === 'i accept' || blob.includes('i accept')) return false;
   if (blob.includes('call me back') || blob.includes('request callback')) return false;
   return true;
+}
+
+/** Book now and booking-bot taps are handled automatically — they are not unread admin work. */
+export function isUnreadCountableInbound(
+  row: Pick<WhatsAppMessageRow, 'direction' | 'msg_type' | 'template_name' | 'body'>
+): boolean {
+  if (row.direction !== 'inbound') return false;
+  if (isBotFlowAdminAlertSkip(row)) return false;
+  const body = String(row.body || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+  return body !== 'book now';
 }
 
 /** Free-form text/PDF allowed if last inbound was within 24 hours. */
