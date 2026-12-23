@@ -234,7 +234,7 @@ const TaxInvoiceModal = lazyDefault(() => import('./TaxInvoiceModal'));
 // used on demand. Code-split it so the main admin bundle stays lean.
 import { toDateOnly } from '@/lib/amcAutoJobSchedule';
 import ImageUpload from '@/components/ImageUpload';
-import { generateJobNumber, formatPreferredTimeSlot, mapServiceTypesToDbValue, extractLocationFromAddressString, levenshteinDistance, calculateSimilarity, extractPhotoUrls, normalizePhotoUrl, parseJobRequirements, getFormattedTimeSlot, findLeadSource, getLeadSourceFromJob, getJobCustomTimeLabel, normalizeLeadType, normalizeServiceSubType, completedJobMatchesDashboardClientFilters, isOfficeCompletedJob, jobCompletionLocalDateIso, ZERO_COMMISSION_EMPLOYEE_ID, jobsMatchOngoingTab, VISIBLE_ADDRESS_MAX_LEN } from '@/lib/adminUtils';
+import { generateJobNumber, formatPreferredTimeSlot, mapServiceTypesToDbValue, extractLocationFromAddressString, levenshteinDistance, calculateSimilarity, extractPhotoUrls, normalizePhotoUrl, parseJobRequirements, getFormattedTimeSlot, findLeadSource, getLeadSourceFromJob, getJobCustomTimeLabel, normalizeLeadType, normalizeServiceSubType, completedJobMatchesDashboardClientFilters, isOfficeCompletedJob, jobCompletionLocalDateIso, ZERO_COMMISSION_EMPLOYEE_ID, jobsMatchOngoingTab, jobsMatchAdminStatusTab, adminJobsListViewKey, VISIBLE_ADDRESS_MAX_LEN } from '@/lib/adminUtils';
 import { getLocationLinkFromObject } from '@/lib/jobLocationHelpers';
 import { applyAutoMoveToOngoingOnDateFlag } from '@/lib/followUpToOngoing';
 import { enrichJobsWithAfterPhotosIfNeeded } from '@/lib/jobReportPhotos';
@@ -488,6 +488,8 @@ const AdminDashboard = () => {
   const [loading, setLoading] = useState(() => seedJobs.length === 0);
   /** False until the first Ongoing fetch finishes (or we already painted seeded jobs). */
   const [ongoingListSettled, setOngoingListSettled] = useState(() => seedJobs.length > 0);
+  /** Completed/denied/follow-up list key that has finished loading. Empty until the first fetch lands. */
+  const [jobsListSettledKey, setJobsListSettledKey] = useState('');
   /** After idle resume / cross-device drift, skip instant tab cache until the next fetch lands. */
   const [tabCachesStale, setTabCachesStale] = useState(false);
   const [isResumeListSyncing, setIsResumeListSyncing] = useState(false);
@@ -1893,12 +1895,25 @@ const AdminDashboard = () => {
     followUpDisplaySettings.hideAmcFollowUps,
   ]);
 
+  const jobsListViewKey = adminJobsListViewKey({
+    statusFilter,
+    currentPage,
+    deniedDateFilter,
+    completedDatePreset,
+    completedDateFilter,
+    completedRangeStartDate,
+    completedRangeEndDate,
+  });
+  const jobsListViewKeyRef = useRef(jobsListViewKey);
+  jobsListViewKeyRef.current = jobsListViewKey;
+
   const loadFilteredJobs = useCallback(
     async (
       filter: typeof statusFilter,
       page: number = 1,
       opts?: { silent?: boolean; cacheOnly?: boolean }
     ) => {
+      const requestViewKey = jobsListViewKeyRef.current;
       try {
         await loadFilteredJobsForAdmin(filter, page, opts, {
           pageSize,
@@ -1926,6 +1941,15 @@ const AdminDashboard = () => {
       } finally {
         if (filter === 'ONGOING' && opts?.cacheOnly !== true) {
           setOngoingListSettled(true);
+        }
+        // Settle only the list that is still on screen. A slower previous date must not
+        // mark the newly selected date as loaded.
+        if (
+          opts?.cacheOnly !== true &&
+          filter !== 'ONGOING' &&
+          requestViewKey === jobsListViewKeyRef.current
+        ) {
+          setJobsListSettledKey(requestViewKey);
         }
       }
     },
@@ -6952,6 +6976,10 @@ const AdminDashboard = () => {
   const listSyncActive = isJobsListRefreshing || isResumeListSyncing;
   const ongoingTabHasStaleJobs =
     statusFilter === 'ONGOING' && jobs.length > 0 && !jobsMatchOngoingTab(jobs);
+  const jobsListHasStaleTabJobs =
+    statusFilter !== 'ONGOING' && !jobsMatchAdminStatusTab(jobs, statusFilter);
+  const jobsListPending =
+    statusFilter !== 'ONGOING' && jobsListSettledKey !== jobsListViewKey;
 
   // Ongoing empty state: show ONLY when settled and there are no jobs to show.
   // While loading / not settled → hide it (no flash).
@@ -6964,16 +6992,16 @@ const AdminDashboard = () => {
     !searchTerm.trim() &&
     (jobs.length === 0 || hasOngoingClientFilters);
 
-  // While waiting for Ongoing data, show a quiet loader — never the empty card.
+  // While waiting for tab/date data, show a quiet loader — never the empty card.
   const showJobsListLoader =
     statusFilter === 'ONGOING'
       ? displayedCustomers.length === 0 &&
         !showOngoingEmptyState &&
         !searchTerm.trim() &&
         (loading || isResumeListSyncing || !ongoingListSettled)
-      : listSyncActive &&
-        displayedCustomers.length === 0 &&
-        (ongoingTabHasStaleJobs || jobs.length === 0);
+      : displayedCustomers.length === 0 &&
+        !searchTerm.trim() &&
+        (listSyncActive || jobsListPending || jobsListHasStaleTabJobs);
 
   const jobsListRefreshLabel =
     statusFilter === 'RESCHEDULED'

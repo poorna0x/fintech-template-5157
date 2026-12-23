@@ -20,6 +20,46 @@ export function jobsMatchOngoingTab(jobs: Job[]): boolean {
   return jobs.some((job) => ONGOING_JOB_STATUSES.has(job.status));
 }
 
+const COMPLETED_JOB_STATUSES = new Set(['COMPLETED']);
+const DENIED_JOB_STATUSES = new Set(['CANCELLED', 'DENIED']);
+const FOLLOW_UP_JOB_STATUSES = new Set(['RESCHEDULED', 'FOLLOW_UP']);
+
+/** True when every loaded job belongs on this admin tab (or the list is empty). */
+export function jobsMatchAdminStatusTab(jobs: Job[], statusFilter: string): boolean {
+  if (jobs.length === 0) return true;
+  if (statusFilter === 'ONGOING') return jobsMatchOngoingTab(jobs);
+  if (statusFilter === 'COMPLETED') return jobs.every((job) => COMPLETED_JOB_STATUSES.has(job.status));
+  if (statusFilter === 'CANCELLED') return jobs.every((job) => DENIED_JOB_STATUSES.has(job.status));
+  if (statusFilter === 'RESCHEDULED') return jobs.every((job) => FOLLOW_UP_JOB_STATUSES.has(job.status));
+  return true;
+}
+
+/** Identity of the completed/denied/follow-up list currently on screen. */
+export function adminJobsListViewKey(opts: {
+  statusFilter: string;
+  currentPage: number;
+  deniedDateFilter: string;
+  completedDatePreset: string;
+  completedDateFilter: string;
+  completedRangeStartDate: string;
+  completedRangeEndDate: string;
+}): string {
+  const page = `p${opts.currentPage}`;
+  if (opts.statusFilter === 'COMPLETED') {
+    if (opts.completedDatePreset === 'day') {
+      return `COMPLETED:day:${opts.completedDateFilter}:${page}`;
+    }
+    return `COMPLETED:${opts.completedDatePreset}:${opts.completedRangeStartDate}:${opts.completedRangeEndDate}:${page}`;
+  }
+  if (opts.statusFilter === 'CANCELLED') {
+    return `CANCELLED:${opts.deniedDateFilter}:${page}`;
+  }
+  if (opts.statusFilter === 'RESCHEDULED') {
+    return `RESCHEDULED:${page}`;
+  }
+  return `${opts.statusFilter}:${page}`;
+}
+
 // Generate job number utility
 export const generateJobNumber = (serviceType: 'RO' | 'SOFTENER'): string => {
   const prefix = serviceType === 'RO' ? 'RO' : 'WS';
