@@ -13,7 +13,7 @@ const { loadBookingLeaveDateSet } = require('./booking-leave-dates');
 
 const CUSTOMER_SELECT =
   'id,customer_id,full_name,phone,alternate_phone,address,location,visible_address,brand,model,service_type';
-const JOB_DESCRIPTION = 'Booked from WhatsApp';
+const JOB_DESCRIPTION = 'Water filter service booked from WhatsApp';
 const REMINDER_LOOKBACK_MS = 48 * 60 * 60 * 1000;
 const OPEN_JOB_STATUSES = ['PENDING', 'ASSIGNED', 'EN_ROUTE', 'IN_PROGRESS', 'RESCHEDULED', 'FOLLOW_UP'];
 
@@ -53,7 +53,7 @@ function isBookNowReply(reply) {
 
 function isServiceReminderBody(body) {
   const text = String(body || '').toLowerCase();
-  if (!text.includes('tap book now')) return false;
+  if (!text.includes('book now')) return false;
   return (
     text.includes('water filter service') ||
     text.includes('last ro service') ||
@@ -226,7 +226,7 @@ async function findExistingReminderJob(db, customerId, dateIso) {
     .select('id,job_number,scheduled_date,status,description')
     .eq('customer_id', customerId)
     .eq('scheduled_date', dateIso)
-    .eq('description', JOB_DESCRIPTION)
+    .in('description', [JOB_DESCRIPTION, 'Booked from WhatsApp'])
     .in('status', OPEN_JOB_STATUSES)
     .order('created_at', { ascending: false })
     .limit(1)
@@ -273,14 +273,26 @@ async function createReminderJob(db, { phone, customer, dateIso }) {
     return { ok: false, error: error.message };
   }
   const job = Array.isArray(data) ? data[0] : data;
-  if (job?.id) {
+  const jobId = job?.id || null;
+  if (jobId) {
     try {
-      await db.from('jobs').update({ lead_source: 'WhatsApp' }).eq('id', job.id);
+      await db.from('jobs').update({ lead_source: 'WhatsApp' }).eq('id', jobId);
     } catch (err) {
       console.warn('[whatsapp-service-reminder-book] lead_source patch skipped', err?.message || err);
     }
   }
-  return { ok: true, job: job || { job_number: jobNumber, scheduled_date: dateIso }, reused: false };
+
+  const savedNumber = job?.job_number || jobNumber;
+  const { data: saved } = await db
+    .from('jobs')
+    .select('id,job_number,customer_id,status,scheduled_date,scheduled_time_slot,description')
+    .eq('job_number', savedNumber)
+    .maybeSingle();
+  if (!saved?.id || saved.customer_id !== customer.id || saved.status !== 'PENDING') {
+    console.error('[whatsapp-service-reminder-book] job missing after create', savedNumber);
+    return { ok: false, error: 'job_not_saved' };
+  }
+  return { ok: true, job: saved, reused: false };
 }
 
 async function notifyAdmins(db, customer, phone, job, dateIso) {
@@ -350,7 +362,7 @@ async function handleServiceReminderBookNow(ctx) {
   const visit = formatVisitDate(created.job?.scheduled_date || dateIso);
   const needsAddress = !String(customer.visible_address || '').trim();
   const lines = [
-    `Your water filter service is booked for ${visit}.`,
+    `✅ Your water filter service is booked for ${visit}.`,
     jobNumber ? `Job number: ${jobNumber}` : null,
     needsAddress ? 'Please share your address or Google Maps location on this chat.' : null,
   ].filter(Boolean);
