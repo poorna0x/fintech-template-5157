@@ -35,6 +35,7 @@ import {
 import {
   buildCallingWhatsAppMessage,
   callingContextFromCustomer,
+  waterFilterReminderPeriod,
   type CallingWhatsAppTemplate,
 } from '@/lib/calling-whatsapp-templates';
 import { getDocumentBrandLabel } from '@/lib/service-brands';
@@ -85,6 +86,16 @@ export default function CallingBulkWhatsAppDialog({
   const previewBrandLabel =
     brandMode === 'auto' ? 'Auto per customer' : getDocumentBrandLabel(brandMode);
 
+  const periodCounts = useMemo(() => {
+    let sixMonth = 0;
+    let oneYear = 0;
+    for (const customer of customers) {
+      if (waterFilterReminderPeriod(customer.daysSinceService) === '1y') oneYear += 1;
+      else sixMonth += 1;
+    }
+    return { sixMonth, oneYear };
+  }, [customers]);
+
   useEffect(() => {
     if (!open) {
       setPhase('setup');
@@ -101,7 +112,17 @@ export default function CallingBulkWhatsAppDialog({
     if (draftTouched) return;
     const brand = brandMode === 'auto' ? 'hydrogenro' : brandMode;
     setDraft(
-      buildCallingWhatsAppMessage(callingContextFromCustomer(sample as any), template, brand)
+      buildCallingWhatsAppMessage(
+        callingContextFromCustomer({
+          fullName: sample.fullName || sample.name || undefined,
+          brand: sample.brand || undefined,
+          model: sample.model || undefined,
+          daysSinceService: sample.daysSinceService,
+          lastServiceSubType: sample.lastServiceSubType,
+        }),
+        template,
+        brand
+      )
     );
   }, [open, sample, template, brandMode, draftTouched, defaultTemplate]);
 
@@ -299,7 +320,7 @@ export default function CallingBulkWhatsAppDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent className="flex w-[calc(100vw-1rem)] max-w-2xl min-w-0 max-h-[min(92dvh,900px)] flex-col gap-3 overflow-hidden rounded-xl p-4 sm:max-h-[90vh] sm:w-full sm:rounded-lg sm:p-6">
+      <DialogContent className="flex w-[calc(100vw-1rem)] max-w-2xl min-w-0 max-h-[min(92dvh,900px)] flex-col gap-3 overflow-hidden rounded-xl p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-h-[90vh] sm:w-full sm:rounded-lg sm:p-6 max-sm:!bottom-0 max-sm:!left-0 max-sm:!right-0 max-sm:!top-auto max-sm:!h-auto max-sm:!max-h-[min(92dvh,100dvh)] max-sm:!w-full max-sm:!max-w-none max-sm:!translate-x-0 max-sm:!translate-y-0 max-sm:!rounded-b-none max-sm:!rounded-t-2xl">
         <DialogHeader className="shrink-0 space-y-1 pr-10 text-left">
           <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
             <WhatsAppIcon className="h-5 w-5 shrink-0 text-green-600" />
@@ -307,29 +328,26 @@ export default function CallingBulkWhatsAppDialog({
           </DialogTitle>
           <DialogDescription className="break-words">
             {cloudApiOn
-              ? `Sends one-by-one on the business WhatsApp line to ${customers.length} selected customer${customers.length === 1 ? '' : 's'}`
-              : `Cloud API is off — opens phone WhatsApp (wa.me) for ${customers.length} selected customer${customers.length === 1 ? '' : 's'}`}
+              ? `Sends the water filter reminder with Book now, one by one, to ${customers.length} selected customer${customers.length === 1 ? '' : 's'}.`
+              : `Cloud API is off — opens phone WhatsApp for ${customers.length} selected customer${customers.length === 1 ? '' : 's'}.`}
             {selectableWithPhone.length < customers.length
-              ? ` (${customers.length - selectableWithPhone.length} missing phone)`
+              ? ` ${customers.length - selectableWithPhone.length} missing phone.`
               : ''}
-            .
           </DialogDescription>
         </DialogHeader>
 
         {phase === 'setup' ? (
-          <div className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden py-0.5">
-            <p className="text-xs text-muted-foreground rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-900">
-              <strong className="font-medium">How delivery works:</strong>{' '}
+          <div className="min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden py-0.5 sm:space-y-4">
+            <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
               {cloudApiOn ? (
                 <>
-                  if the customer messaged you in the last 24 hours, we send this text as a normal
-                  chat. If not (cold), we send the matching approved Meta template. Pause or stop
-                  anytime.
+                  Inside 24 hours, each customer gets this reminder with a Book now button. Outside
+                  24 hours, the matching approved template is used. Pause or stop anytime.
                 </>
               ) : (
                 <>
-                  Cloud API is off — each send opens phone WhatsApp (wa.me) one by one. Pause or
-                  stop anytime.
+                  Cloud API is off — each send opens phone WhatsApp one by one. Pause or stop
+                  anytime.
                 </>
               )}
             </p>
@@ -337,17 +355,37 @@ export default function CallingBulkWhatsAppDialog({
             {customers.length > 0 ? (
               <div className="space-y-1.5">
                 <Label>Selected customers ({customers.length})</Label>
-                <div className="max-h-28 overflow-y-auto rounded-lg border divide-y text-sm">
-                  {customers.map((c) => (
-                    <div key={c.id} className="flex items-center justify-between gap-2 px-3 py-1.5">
-                      <span className="truncate font-medium">
-                        {String(c.fullName || c.name || 'Customer')}
-                      </span>
-                      <span className="text-[11px] text-muted-foreground shrink-0 tabular-nums">
-                        {callingBulkPhone(c).replace(/\D/g, '').slice(-10) || 'no phone'}
-                      </span>
-                    </div>
-                  ))}
+                <p className="text-[11px] text-muted-foreground">
+                  {[
+                    periodCounts.sixMonth
+                      ? `${periodCounts.sixMonth} get the 6-month reminder`
+                      : null,
+                    periodCounts.oneYear
+                      ? `${periodCounts.oneYear} get the 1-year reminder`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(', ')}
+                </p>
+                <div className="max-h-36 overflow-y-auto rounded-lg border divide-y text-sm sm:max-h-28">
+                  {customers.map((c) => {
+                    const period = waterFilterReminderPeriod(c.daysSinceService);
+                    return (
+                      <div key={c.id} className="flex items-start justify-between gap-2 px-3 py-2">
+                        <span className="min-w-0">
+                          <span className="block truncate font-medium">
+                            {String(c.fullName || c.name || 'Customer')}
+                          </span>
+                          <span className="text-[11px] text-muted-foreground">
+                            {period === '1y' ? '1 year' : '6 months'}
+                          </span>
+                        </span>
+                        <span className="shrink-0 pt-0.5 text-[11px] text-muted-foreground tabular-nums">
+                          {callingBulkPhone(c).replace(/\D/g, '').slice(-10) || 'no phone'}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             ) : null}
@@ -361,7 +399,7 @@ export default function CallingBulkWhatsAppDialog({
                   setDraftTouched(false);
                 }}
               >
-                <SelectTrigger>
+                <SelectTrigger className="h-11 w-full min-w-0 sm:h-10">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -370,9 +408,9 @@ export default function CallingBulkWhatsAppDialog({
                   <SelectItem value="elevenro">Force Eleven RO</SelectItem>
                 </SelectContent>
               </Select>
-              <p className="text-xs text-muted-foreground">
-                Preview uses {previewBrandLabel}
-                {brandMode === 'auto' ? ' (sample: Hydrogen until each send resolves)' : ''}.
+              <p className="text-xs text-muted-foreground break-words">
+                Preview uses {previewBrandLabel}.
+                {brandMode === 'auto' ? ' Brand is chosen per customer when sending.' : ''}
               </p>
             </div>
 
@@ -382,11 +420,11 @@ export default function CallingBulkWhatsAppDialog({
                 id="calling-bulk-wa-message"
                 value={draft}
                 readOnly
-                rows={10}
-                className="min-h-[120px] w-full min-w-0 resize-y text-sm leading-relaxed sm:min-h-[180px]"
+                rows={6}
+                className="min-h-[7.5rem] max-h-[28vh] w-full min-w-0 resize-none text-base leading-relaxed sm:max-h-none sm:min-h-[180px] sm:resize-y sm:text-sm"
               />
-              <p className="text-[11px] text-muted-foreground">
-                Each customer gets this water filter service reminder with their name, brand, and a Book now button.
+              <p className="text-[11px] leading-snug text-muted-foreground">
+                Each customer gets their own name, brand, and 6-month or 1-year water filter reminder, with a Book now button.
               </p>
               {sample && (
                 <p className="text-xs text-muted-foreground">
@@ -402,30 +440,30 @@ export default function CallingBulkWhatsAppDialog({
                 {phase === 'done' ? 'Finished' : phase === 'paused' ? 'Paused' : 'Sending…'} ·{' '}
                 {Math.min(currentIndex + 1, counts.total)}/{counts.total}
               </div>
-              <div className="text-xs text-muted-foreground mt-1">
+              <div className="mt-1 text-xs text-muted-foreground">
                 Sent {counts.sent} · Failed {counts.failed} · Skipped {counts.skipped} · Pending{' '}
                 {counts.pending}
               </div>
             </div>
 
-            <div className="max-h-56 overflow-y-auto rounded-lg border divide-y text-sm">
+            <div className="max-h-[40vh] overflow-y-auto rounded-lg border divide-y text-sm sm:max-h-56">
               {rows.map((r, idx) => (
                 <div
                   key={r.id}
-                  className={`flex items-center justify-between gap-2 px-3 py-1.5 ${
+                  className={`flex flex-col gap-0.5 px-3 py-2 sm:flex-row sm:items-start sm:justify-between sm:gap-2 ${
                     idx === currentIndex && phase !== 'done' ? 'bg-emerald-50/80' : ''
                   }`}
                 >
-                  <span className="truncate font-medium">{r.name}</span>
+                  <span className="min-w-0 truncate font-medium">{r.name}</span>
                   <span
                     className={
                       r.status === 'sent'
-                        ? 'text-emerald-700 text-xs shrink-0'
+                        ? 'break-words text-xs text-emerald-700 sm:max-w-[55%] sm:text-right'
                         : r.status === 'failed'
-                          ? 'text-red-600 text-xs shrink-0'
+                          ? 'break-words text-xs text-red-600 sm:max-w-[55%] sm:text-right'
                           : r.status === 'skipped'
-                            ? 'text-amber-700 text-xs shrink-0'
-                            : 'text-muted-foreground text-xs shrink-0'
+                            ? 'break-words text-xs text-amber-700 sm:max-w-[55%] sm:text-right'
+                            : 'break-words text-xs text-muted-foreground sm:max-w-[55%] sm:text-right'
                     }
                   >
                     {r.status}
@@ -437,14 +475,14 @@ export default function CallingBulkWhatsAppDialog({
           </div>
         )}
 
-        <DialogFooter className="shrink-0 gap-2 border-t pt-3 sm:gap-0 flex-wrap">
+        <DialogFooter className="shrink-0 gap-2 border-t pt-3 sm:gap-0">
           {phase === 'setup' ? (
             <>
-              <Button variant="outline" className="w-full sm:w-auto" onClick={() => onOpenChange(false)}>
+              <Button variant="outline" className="h-11 w-full sm:h-10 sm:w-auto" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>
               <Button
-                className="w-full bg-green-600 text-white hover:bg-green-700 sm:w-auto"
+                className="h-11 w-full bg-green-600 text-white hover:bg-green-700 sm:h-10 sm:w-auto"
                 onClick={startBulk}
                 disabled={!customers.length}
               >
@@ -455,35 +493,35 @@ export default function CallingBulkWhatsAppDialog({
           ) : (
             <>
               {phase === 'running' && (
-                <Button type="button" variant="outline" onClick={handlePause}>
+                <Button type="button" variant="outline" className="h-11 w-full sm:h-10 sm:w-auto" onClick={handlePause}>
                   <Pause className="w-4 h-4 mr-2" />
                   Pause
                 </Button>
               )}
               {phase === 'paused' && (
-                <Button type="button" variant="outline" onClick={handleResume}>
+                <Button type="button" variant="outline" className="h-11 w-full sm:h-10 sm:w-auto" onClick={handleResume}>
                   <Play className="w-4 h-4 mr-2" />
                   Resume
                 </Button>
               )}
               {phase !== 'done' && (
-                <Button type="button" variant="outline" onClick={handleStop}>
+                <Button type="button" variant="outline" className="h-11 w-full sm:h-10 sm:w-auto" onClick={handleStop}>
                   <Square className="w-4 h-4 mr-2" />
                   Stop
                 </Button>
               )}
               {phase === 'done' && (
                 <>
-                  <Button type="button" variant="outline" onClick={resetToSetup}>
+                  <Button type="button" variant="outline" className="h-11 w-full sm:h-10 sm:w-auto" onClick={resetToSetup}>
                     Back to setup
                   </Button>
-                  <Button type="button" onClick={() => onOpenChange(false)}>
+                  <Button type="button" className="h-11 w-full sm:h-10 sm:w-auto" onClick={() => onOpenChange(false)}>
                     Done
                   </Button>
                 </>
               )}
               {phase === 'running' && (
-                <span className="inline-flex items-center text-xs text-muted-foreground sm:ml-auto">
+                <span className="inline-flex w-full items-center justify-center text-xs text-muted-foreground sm:ml-auto sm:w-auto">
                   <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
                   Sending…
                 </span>

@@ -277,7 +277,7 @@ export function WhatsAppCustomizeSendDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex w-[calc(100vw-1rem)] max-w-lg min-w-0 max-h-[min(92dvh,900px)] flex-col gap-3 overflow-hidden rounded-xl p-4 sm:max-h-[90vh] sm:w-full sm:rounded-lg sm:p-6">
+      <DialogContent className="flex w-[calc(100vw-1rem)] max-w-lg min-w-0 max-h-[min(92dvh,900px)] flex-col gap-3 overflow-hidden rounded-xl p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-h-[90vh] sm:w-full sm:rounded-lg sm:p-6 max-sm:!bottom-0 max-sm:!left-0 max-sm:!right-0 max-sm:!top-auto max-sm:!h-auto max-sm:!max-h-[min(92dvh,100dvh)] max-sm:!w-full max-sm:!max-w-none max-sm:!translate-x-0 max-sm:!translate-y-0 max-sm:!rounded-b-none max-sm:!rounded-t-2xl">
         <DialogHeader className="shrink-0 space-y-1 pr-10 text-left">
           <DialogTitle className="text-base sm:text-lg">{title}</DialogTitle>
           <DialogDescription asChild>
@@ -468,7 +468,7 @@ export function WhatsAppCustomizeSendDialog({
                 setMessage(e.target.value);
               }}
               rows={6}
-              className="min-h-[120px] max-h-[36vh] w-full min-w-0 resize-y text-sm leading-relaxed sm:max-h-none sm:min-h-[160px]"
+              className="min-h-[7.5rem] max-h-[28vh] w-full min-w-0 resize-none text-base leading-relaxed sm:max-h-none sm:min-h-[160px] sm:resize-y sm:text-sm"
             />
             {reminderOnly && (
               <p className="text-xs text-muted-foreground">Includes a Book now button.</p>
@@ -483,11 +483,11 @@ export function WhatsAppCustomizeSendDialog({
         </div>
 
         <DialogFooter className="shrink-0 gap-2 border-t pt-3 sm:gap-0">
-          <Button variant="outline" className="w-full sm:w-auto" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" className="h-11 w-full sm:h-10 sm:w-auto" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
           <Button
-            className="w-full bg-green-600 text-white hover:bg-green-700 sm:w-auto"
+            className="h-11 w-full bg-green-600 text-white hover:bg-green-700 sm:h-10 sm:w-auto"
             disabled={sending || brandLoading || !message.trim()}
             onClick={() => void handleSend()}
           >

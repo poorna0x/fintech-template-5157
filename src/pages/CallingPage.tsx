@@ -1283,19 +1283,40 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
             <>
               {/* Results toolbar — sticky on mobile */}
               <div className="sticky top-0 z-10 -mx-3 px-3 py-2 mb-2 sm:static sm:mx-0 sm:px-0 sm:py-0 sm:mb-4 bg-muted/80 backdrop-blur-md sm:bg-transparent sm:backdrop-blur-none border-b border-border/40 sm:border-0">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="text-[11px] sm:text-sm text-muted-foreground leading-tight min-w-0">
-                    <span className="font-medium text-foreground tabular-nums">
-                      {totalCount === 0 ? 0 : ((currentPage - 1) * itemsPerPage) + 1}–{Math.min(currentPage * itemsPerPage, totalCount)}
-                    </span>
-                    <span className="hidden sm:inline"> of {totalCount.toLocaleString()}</span>
-                    <span className="sm:hidden"> / {totalCount.toLocaleString()}</span>
+                <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <div className="text-[11px] sm:text-sm text-muted-foreground leading-tight min-w-0">
+                      <span className="font-medium text-foreground tabular-nums">
+                        {totalCount === 0 ? 0 : ((currentPage - 1) * itemsPerPage) + 1}–{Math.min(currentPage * itemsPerPage, totalCount)}
+                      </span>
+                      <span className="hidden sm:inline"> of {totalCount.toLocaleString()}</span>
+                      <span className="sm:hidden"> / {totalCount.toLocaleString()}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 sm:hidden">
+                      {listLoading && (
+                        <div className="w-3.5 h-3.5 border-2 border-gray-400 border-t-transparent rounded-full animate-spin" />
+                      )}
+                      <Select value={itemsPerPage.toString()} onValueChange={(value) => {
+                        setItemsPerPage(parseInt(value));
+                        setCurrentPage(1);
+                      }}>
+                        <SelectTrigger id="itemsPerPageMobile" className="h-9 w-[4.5rem] text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="10">10</SelectItem>
+                          <SelectItem value="20">20</SelectItem>
+                          <SelectItem value="50">50</SelectItem>
+                          <SelectItem value="100">100</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                  <div className="grid min-w-0 grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:justify-end">
                     {listLoading && (
-                      <div className="w-3.5 h-3.5 border-2 border-gray-400 border-t-transparent rounded-full animate-spin" />
+                      <div className="hidden sm:block w-3.5 h-3.5 border-2 border-gray-400 border-t-transparent rounded-full animate-spin" />
                     )}
-                    <label className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs text-muted-foreground cursor-pointer select-none">
+                    <label className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-[11px] sm:h-8 sm:border-0 sm:bg-transparent sm:px-0 sm:text-xs text-muted-foreground cursor-pointer select-none">
                       <Checkbox
                         checked={allPageSelected}
                         onCheckedChange={(v) => toggleSelectAllPage(v === true)}
@@ -1303,13 +1324,13 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
                         aria-label="Select all on this page"
                       />
                       <span className="hidden sm:inline">This page</span>
-                      <span className="sm:hidden">Page</span>
+                      <span className="sm:hidden">This page</span>
                     </label>
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
-                      className="h-8 text-xs"
+                      className="h-9 w-full text-xs sm:h-8 sm:w-auto"
                       disabled={listLoading || selectingMatching || totalCount === 0}
                       onClick={() => void selectMatchingFilters()}
                     >
@@ -1327,7 +1348,7 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
                         type="button"
                         size="sm"
                         variant="ghost"
-                        className="h-8 text-xs"
+                        className="h-9 w-full text-xs sm:h-8 sm:w-auto"
                         onClick={() => setSelectedBulk(new Map())}
                       >
                         Clear
@@ -1337,7 +1358,10 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
                       type="button"
                       size="sm"
                       variant="outline"
-                      className="h-8 text-xs"
+                      className={cn(
+                        'h-9 w-full text-xs sm:h-8 sm:w-auto',
+                        selectedBulkCount === 0 && 'col-span-2 sm:col-span-1'
+                      )}
                       disabled={selectedBulkCount === 0}
                       onClick={() => openBulkWhatsApp()}
                     >
@@ -1349,7 +1373,7 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
                       setItemsPerPage(parseInt(value));
                       setCurrentPage(1);
                     }}>
-                      <SelectTrigger id="itemsPerPage" className="w-[4.25rem] h-8 text-xs sm:h-9 sm:text-sm sm:w-[4.5rem]">
+                      <SelectTrigger id="itemsPerPage" className="hidden h-9 w-[4.5rem] text-sm sm:flex">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>

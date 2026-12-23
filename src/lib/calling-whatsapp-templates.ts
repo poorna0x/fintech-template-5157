@@ -117,13 +117,14 @@ function firstEquipmentPart(value?: string | null): string | null {
 
 export function callingContextFromCustomer(customer: {
   fullName?: string;
+  name?: string | null;
   brand?: string;
   model?: string;
   daysSinceService?: number | null;
   lastServiceSubType?: string | null;
 }): CallingMessageContext {
   return {
-    fullName: whatsappGreetingName(customer.fullName, 'there'),
+    fullName: whatsappGreetingName(customer.fullName || customer.name, 'there'),
     daysSinceService: customer.daysSinceService ?? null,
     lastServiceSubType: customer.lastServiceSubType ?? null,
     deviceBrand: firstEquipmentPart(customer.brand),
