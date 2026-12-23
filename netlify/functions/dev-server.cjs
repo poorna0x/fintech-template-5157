@@ -73,6 +73,7 @@ const documentAcceptSend = require('./document-accept-send');
 const documentAcceptEmailSend = require('./document-accept-email-send');
 const documentAcceptPublic = require('./document-accept-public');
 const whatsappTrayClearPush = require('./whatsapp-tray-clear-push');
+const whatsappNotificationAction = require('./whatsapp-notification-action');
 const whatsappInboxApplyToCustomer = require('./whatsapp-inbox-apply-to-customer');
 const salarySlipMonthEnd = require('./salary-slip-month-end');
 
@@ -270,6 +271,8 @@ const server = http.createServer((req, res) => {
     handler = loadFn('tech-office-status');
   } else if (req.url.startsWith('/.netlify/functions/whatsapp-tray-clear-push')) {
     handler = whatsappTrayClearPush;
+  } else if (req.url.startsWith('/.netlify/functions/whatsapp-notification-action')) {
+    handler = whatsappNotificationAction;
   } else if (req.url.startsWith('/.netlify/functions/admin-web-push-config')) {
     delete require.cache[require.resolve('./admin-auth-guard')];
     handler = loadFn('admin-web-push-config');

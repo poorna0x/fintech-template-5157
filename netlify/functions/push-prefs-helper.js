@@ -246,11 +246,23 @@ async function sendAdminMulticast(db, messaging, opts = {}) {
       ...(urgentAndroid.notification || {}),
     };
   }
+  const androidNotification = opts.androidDataOnly ? undefined : opts.notification;
+  const androidConfig = opts.androidDataOnly
+    ? {
+        priority: 'high',
+        ttl: 60 * 60 * 1000,
+        directBootOk: true,
+        ...(opts.android || {}),
+      }
+    : urgentAndroid;
+  if (opts.androidDataOnly && androidConfig.notification) {
+    delete androidConfig.notification;
+  }
   const androidPayload = {
     tokens: androidTokens,
-    ...(opts.notification ? { notification: opts.notification } : {}),
+    ...(androidNotification ? { notification: androidNotification } : {}),
     ...(data ? { data } : {}),
-    android: urgentAndroid,
+    android: androidConfig,
     ...(opts.apns ? { apns: opts.apns } : {}),
   };
 

@@ -2,6 +2,7 @@
 // Called from whatsapp-webhook after persisting inbound — soft-fail only.
 
 const { getMessaging, getAdminFcmTokens, sendAdminMulticast, pruneAdminFcmTokens, isStaleTokenError } = require('./fcm-helper');
+const { makeWhatsAppNotificationActionToken } = require('./whatsapp-notification-action-token');
 
 const WA_GREEN = '#25D366';
 
@@ -73,14 +74,27 @@ async function pushWhatsAppInboundToAdmins(db, details) {
   const waId = String(details.waMessageId || '').replace(/\W/g, '').slice(-20);
   const tag = waId ? `wa_inbound_${phone}_${waId}` : `wa_inbound_${phone}`;
   const titleText = `WhatsApp · ${title}`;
+  const siteUrl = String(process.env.URL || process.env.DEPLOY_PRIME_URL || 'https://hydrogenro.com').replace(
+    /\/$/,
+    ''
+  );
+  let actionToken = '';
+  try {
+    actionToken = makeWhatsAppNotificationActionToken(phone);
+  } catch (err) {
+    console.warn('[whatsapp-inbound-push] action token skipped', err?.message || err);
+  }
 
   const messaging = await getMessaging(db);
   const res = await sendAdminMulticast(db, messaging, {
     tokens,
+    // Web / iPhone still need a visible notification. Android APK is data-only
+    // so the native tray can show Reply and Mark as read.
     notification: {
       title: titleText,
       body,
     },
+    androidDataOnly: true,
     data: {
       type: 'whatsapp_inbound',
       phone,
@@ -90,18 +104,17 @@ async function pushWhatsAppInboundToAdmins(db, details) {
       title: titleText,
       body,
       ...(details.waMessageId ? { waMessageId: String(details.waMessageId) } : {}),
+      ...(actionToken
+        ? {
+            replyToken: actionToken,
+            actionUrl: `${siteUrl}/.netlify/functions/whatsapp-notification-action`,
+          }
+        : {}),
     },
     android: {
       priority: 'high',
       // Unique per message so FCM does not hold/replace the first inbound.
       collapseKey: tag.slice(0, 64),
-      notification: {
-        channelId: 'job_alerts_v2',
-        icon: 'ic_stat_whatsapp',
-        defaultSound: true,
-        color: WA_GREEN,
-        tag,
-      },
     },
   });
 
