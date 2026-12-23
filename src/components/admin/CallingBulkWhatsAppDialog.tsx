@@ -304,13 +304,13 @@ export default function CallingBulkWhatsAppDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <WhatsAppIcon className="w-5 h-5 text-green-600" />
-            {cloudApiOn ? 'Bulk WhatsApp' : 'Bulk WhatsApp (wa.me)'}
+      <DialogContent className="flex w-[calc(100vw-1rem)] max-w-2xl min-w-0 max-h-[min(92dvh,900px)] flex-col gap-3 overflow-hidden rounded-xl p-4 sm:max-h-[90vh] sm:w-full sm:rounded-lg sm:p-6">
+        <DialogHeader className="shrink-0 space-y-1 pr-10 text-left">
+          <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
+            <WhatsAppIcon className="h-5 w-5 shrink-0 text-green-600" />
+            <span className="min-w-0 break-words">{cloudApiOn ? 'Bulk WhatsApp' : 'Bulk WhatsApp (wa.me)'}</span>
           </DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="break-words">
             {cloudApiOn
               ? `Sends one-by-one on the business WhatsApp line to ${customers.length} selected customer${customers.length === 1 ? '' : 's'}`
               : `Cloud API is off — opens phone WhatsApp (wa.me) for ${customers.length} selected customer${customers.length === 1 ? '' : 's'}`}
@@ -322,7 +322,7 @@ export default function CallingBulkWhatsAppDialog({
         </DialogHeader>
 
         {phase === 'setup' ? (
-          <div className="space-y-4 py-1">
+          <div className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden py-0.5">
             <p className="text-xs text-muted-foreground rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-900">
               <strong className="font-medium">How delivery works:</strong>{' '}
               {cloudApiOn ? (
@@ -383,7 +383,7 @@ export default function CallingBulkWhatsAppDialog({
 
             <div className="space-y-2">
               <Label>Message type</Label>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
                 {CALLING_WA_TEMPLATE_ORDER.map((key) => {
                   const meta = CALLING_WA_TEMPLATE_META[key];
                   const selected = template === key;
@@ -395,14 +395,14 @@ export default function CallingBulkWhatsAppDialog({
                         setTemplate(key);
                         setDraftTouched(false);
                       }}
-                      className={`rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                      className={`min-w-0 rounded-lg border px-2.5 py-2 text-left transition-colors ${
                         selected
                           ? 'border-green-600 bg-green-50 ring-1 ring-green-600/30'
                           : 'border-border hover:bg-muted/40'
                       }`}
                     >
-                      <div className="text-sm font-medium text-foreground">{meta.label}</div>
-                      <div className="text-[11px] text-muted-foreground mt-0.5 leading-snug">
+                      <div className="text-sm font-medium leading-tight text-foreground">{meta.label}</div>
+                      <div className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-muted-foreground">
                         {meta.description}
                       </div>
                     </button>
@@ -434,7 +434,7 @@ export default function CallingBulkWhatsAppDialog({
                   setDraft(e.target.value);
                 }}
                 rows={10}
-                className="text-sm font-mono leading-relaxed resize-y min-h-[180px]"
+                className="min-h-[120px] w-full min-w-0 resize-y text-sm leading-relaxed sm:min-h-[180px]"
               />
               <p className="text-[11px] text-muted-foreground">
                 {draftTouched
@@ -449,7 +449,7 @@ export default function CallingBulkWhatsAppDialog({
             </div>
           </div>
         ) : (
-          <div className="space-y-3 py-1">
+          <div className="min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden py-0.5">
             <div className="rounded-lg border bg-muted/30 px-3 py-2 text-sm">
               <div className="font-medium">
                 {phase === 'done' ? 'Finished' : phase === 'paused' ? 'Paused' : 'Sending…'} ·{' '}
@@ -490,14 +490,14 @@ export default function CallingBulkWhatsAppDialog({
           </div>
         )}
 
-        <DialogFooter className="gap-2 sm:gap-0 flex-wrap">
+        <DialogFooter className="shrink-0 gap-2 border-t pt-3 sm:gap-0 flex-wrap">
           {phase === 'setup' ? (
             <>
-              <Button variant="outline" onClick={() => onOpenChange(false)}>
+              <Button variant="outline" className="w-full sm:w-auto" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>
               <Button
-                className="bg-green-600 hover:bg-green-700 text-white"
+                className="w-full bg-green-600 text-white hover:bg-green-700 sm:w-auto"
                 onClick={startBulk}
                 disabled={!customers.length}
               >

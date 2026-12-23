@@ -1153,7 +1153,7 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
           ))}
         </div>
 
-        <div className="flex gap-1.5 overflow-x-auto pb-3 sm:pb-4 -mx-1 px-1">
+        <div className="flex flex-wrap gap-1.5 pb-3 sm:pb-4">
           {(
             [
               { id: 'due', label: 'Due now' },

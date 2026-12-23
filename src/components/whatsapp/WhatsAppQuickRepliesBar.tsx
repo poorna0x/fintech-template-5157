@@ -83,7 +83,7 @@ export function WhatsAppQuickContextFields({
   className,
 }: WhatsAppQuickContextFieldsProps) {
   return (
-    <div className={cn('space-y-1.5', className)}>
+    <div className={cn('min-w-0 max-w-full space-y-1.5', className)}>
       <div className="grid grid-cols-3 gap-1.5">
         <Input
           value={amount}
@@ -135,7 +135,7 @@ function ChipRow({
   children: ReactNode;
 }) {
   return (
-    <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <div className="flex min-w-0 max-w-full items-center gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-[#667781]">
         {label}
       </span>
@@ -525,7 +525,7 @@ export function WhatsAppQuickRepliesBar({
   );
 
   return (
-    <div className={cn('space-y-1.5', className)}>
+    <div className={cn('min-w-0 max-w-full space-y-1.5', className)}>
       {onStartBookLocationPhoto && !windowOpen ? (
         <ChipRow label="Book">
           <Button

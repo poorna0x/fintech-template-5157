@@ -275,16 +275,16 @@ export function WhatsAppCustomizeSendDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
+      <DialogContent className="flex w-[calc(100vw-1rem)] max-w-lg min-w-0 max-h-[min(92dvh,900px)] flex-col gap-3 overflow-hidden rounded-xl p-4 sm:max-h-[90vh] sm:w-full sm:rounded-lg sm:p-6">
+        <DialogHeader className="shrink-0 space-y-1 pr-10 text-left">
+          <DialogTitle className="text-base sm:text-lg">{title}</DialogTitle>
           <DialogDescription asChild>
-            <span>
+            <span className="block break-words">
               {description || (
                 <>
                   To <span className="font-medium text-foreground">{customerName}</span>
                   {!cloudApiOn ? (
-                    <span className="block mt-1 text-xs text-muted-foreground">
+                    <span className="mt-1 block text-xs text-muted-foreground">
                       Cloud API is off — opens phone WhatsApp (wa.me).
                     </span>
                   ) : null}
@@ -294,14 +294,14 @@ export function WhatsAppCustomizeSendDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-1">
+        <div className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden py-0.5">
           <div className="space-y-2">
             <Label>Send to phone</Label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
               <button
                 type="button"
                 disabled={primaryDigits.length < 10}
-                className={`rounded-lg border px-2 py-2 text-left text-xs ${
+                className={`min-w-0 rounded-lg border px-1.5 py-2 text-left text-xs sm:px-2 ${
                   phoneTarget === 'primary'
                     ? 'border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600/30'
                     : 'border-border hover:bg-muted/40 disabled:opacity-40'
@@ -309,12 +309,12 @@ export function WhatsAppCustomizeSendDialog({
                 onClick={() => setPhoneTarget('primary')}
               >
                 <div className="font-medium">Primary</div>
-                <div className="text-muted-foreground truncate">{primaryPhone || '—'}</div>
+                <div className="truncate text-[11px] text-muted-foreground sm:text-xs">{primaryPhone || '—'}</div>
               </button>
               <button
                 type="button"
                 disabled={alternateDigits.length < 10}
-                className={`rounded-lg border px-2 py-2 text-left text-xs ${
+                className={`min-w-0 rounded-lg border px-1.5 py-2 text-left text-xs sm:px-2 ${
                   phoneTarget === 'alternate'
                     ? 'border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600/30'
                     : 'border-border hover:bg-muted/40 disabled:opacity-40'
@@ -322,11 +322,11 @@ export function WhatsAppCustomizeSendDialog({
                 onClick={() => setPhoneTarget('alternate')}
               >
                 <div className="font-medium">Alternate</div>
-                <div className="text-muted-foreground truncate">{alternatePhone || '—'}</div>
+                <div className="truncate text-[11px] text-muted-foreground sm:text-xs">{alternatePhone || '—'}</div>
               </button>
               <button
                 type="button"
-                className={`rounded-lg border px-2 py-2 text-left text-xs ${
+                className={`min-w-0 rounded-lg border px-1.5 py-2 text-left text-xs sm:px-2 ${
                   phoneTarget === 'custom'
                     ? 'border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600/30'
                     : 'border-border hover:bg-muted/40'
@@ -334,12 +334,13 @@ export function WhatsAppCustomizeSendDialog({
                 onClick={() => setPhoneTarget('custom')}
               >
                 <div className="font-medium">Other</div>
-                <div className="text-muted-foreground">Type number</div>
+                <div className="truncate text-[11px] text-muted-foreground sm:text-xs">Type number</div>
               </button>
             </div>
             {phoneTarget === 'custom' && (
               <Input
                 type="tel"
+                inputMode="tel"
                 placeholder="9876543210"
                 value={customPhone}
                 onChange={(e) => setCustomPhone(e.target.value)}
@@ -347,10 +348,10 @@ export function WhatsAppCustomizeSendDialog({
             )}
           </div>
 
-          <div className="space-y-2">
+          <div className="min-w-0 space-y-2">
             <Label>Send as brand</Label>
             <Select value={brand} onValueChange={(v) => setBrand(v as DocumentBrand)} disabled={brandLoading}>
-              <SelectTrigger>
+              <SelectTrigger className="w-full min-w-0">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -358,7 +359,7 @@ export function WhatsAppCustomizeSendDialog({
                 <SelectItem value="elevenro">Eleven RO</SelectItem>
               </SelectContent>
             </Select>
-            <p className="text-xs text-muted-foreground">{brandHint}</p>
+            <p className="break-words text-xs text-muted-foreground">{brandHint}</p>
           </div>
 
           <div className="space-y-1.5">
@@ -369,8 +370,8 @@ export function WhatsAppCustomizeSendDialog({
                   type="button"
                   className={
                     deliveryMode === 'api'
-                      ? 'rounded-lg border-2 border-emerald-600 bg-emerald-50 px-3 py-2 text-left text-sm font-medium'
-                      : 'rounded-lg border px-3 py-2 text-left text-sm hover:bg-muted/40'
+                      ? 'min-w-0 rounded-lg border-2 border-emerald-600 bg-emerald-50 px-3 py-2.5 text-left text-sm font-medium'
+                      : 'min-w-0 rounded-lg border px-3 py-2.5 text-left text-sm hover:bg-muted/40'
                   }
                   onClick={() => setDeliveryMode('api')}
                 >
@@ -380,8 +381,8 @@ export function WhatsAppCustomizeSendDialog({
                   type="button"
                   className={
                     deliveryMode === 'wa_me'
-                      ? 'rounded-lg border-2 border-emerald-600 bg-emerald-50 px-3 py-2 text-left text-sm font-medium'
-                      : 'rounded-lg border px-3 py-2 text-left text-sm hover:bg-muted/40'
+                      ? 'min-w-0 rounded-lg border-2 border-emerald-600 bg-emerald-50 px-3 py-2.5 text-left text-sm font-medium'
+                      : 'min-w-0 rounded-lg border px-3 py-2.5 text-left text-sm hover:bg-muted/40'
                   }
                   onClick={() => setDeliveryMode('wa_me')}
                 >
@@ -397,7 +398,7 @@ export function WhatsAppCustomizeSendDialog({
 
           <div className="space-y-2">
             <Label>Message type</Label>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
               {templateOptions.map((key) => {
                 const meta = CALLING_WA_TEMPLATE_META[key];
                 const selected = template === key;
@@ -409,14 +410,16 @@ export function WhatsAppCustomizeSendDialog({
                       setTemplate(key);
                       setMessageTouched(false);
                     }}
-                    className={`rounded-lg border px-2 py-2 text-left text-xs ${
+                    className={`min-w-0 rounded-lg border px-2.5 py-2 text-left ${
                       selected
                         ? 'border-green-600 bg-green-50 ring-1 ring-green-600/30'
                         : 'border-border hover:bg-muted/40'
                     }`}
                   >
-                    <div className="font-medium">{meta.label}</div>
-                    <div className="text-muted-foreground mt-0.5 leading-snug">{meta.description}</div>
+                    <div className="text-sm font-medium leading-tight">{meta.label}</div>
+                    <div className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-muted-foreground">
+                      {meta.description}
+                    </div>
                   </button>
                 );
               })}
@@ -425,7 +428,7 @@ export function WhatsAppCustomizeSendDialog({
 
           {(showWhenLabelField || template === 'filter_due' || template === 'service_due') && (
             <div className="space-y-2">
-              <Label>Cold template — due part (Meta var {'{{2}}'})</Label>
+              <Label className="leading-snug">Due part for cold template</Label>
               <Input
                 value={whenLabel}
                 onChange={(e) => {
@@ -437,7 +440,7 @@ export function WhatsAppCustomizeSendDialog({
             </div>
           )}
 
-          <div className="space-y-2">
+          <div className="min-w-0 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <Label>Message</Label>
               {messageTouched && (
@@ -445,7 +448,7 @@ export function WhatsAppCustomizeSendDialog({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="h-7 text-xs"
+                  className="h-7 shrink-0 text-xs"
                   onClick={() => setMessageTouched(false)}
                 >
                   Reset to template
@@ -472,28 +475,28 @@ export function WhatsAppCustomizeSendDialog({
                 setMessageTouched(true);
                 setMessage(e.target.value);
               }}
-              rows={10}
-              className="text-sm font-mono leading-relaxed resize-y min-h-[160px]"
+              rows={6}
+              className="min-h-[120px] max-h-[36vh] w-full min-w-0 resize-y text-sm leading-relaxed sm:max-h-none sm:min-h-[160px]"
             />
           </div>
 
           {deliveryMode === 'api' && (
-            <p className="text-xs text-muted-foreground rounded-md border bg-muted/30 px-3 py-2">
+            <p className="break-words rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
               If 24h window is closed, cold send: <span className="font-medium">{coldPreview}</span>
             </p>
           )}
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+        <DialogFooter className="shrink-0 gap-2 border-t pt-3 sm:gap-0">
+          <Button variant="outline" className="w-full sm:w-auto" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
           <Button
-            className="bg-green-600 hover:bg-green-700 text-white"
+            className="w-full bg-green-600 text-white hover:bg-green-700 sm:w-auto"
             disabled={sending || brandLoading || !message.trim()}
             onClick={() => void handleSend()}
           >
-            {sending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Send className="w-4 h-4 mr-2" />}
+            {sending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
             {deliveryMode === 'wa_me' ? 'Open wa.me' : 'Send'}
           </Button>
         </DialogFooter>
