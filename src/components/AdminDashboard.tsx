@@ -6996,6 +6996,13 @@ const AdminDashboard = () => {
     !searchTerm.trim() &&
     (jobs.length === 0 || hasOngoingClientFilters);
 
+  // Search sets the query immediately, then waits on the API. Until that
+  // returns, do not flash “No customers found” for an in-flight query.
+  const searchResultsPending =
+    Boolean(searchTerm.trim()) &&
+    displayedCustomers.length === 0 &&
+    (isSearching || searchResults === null);
+
   // While waiting for tab/date data, show a quiet loader — never the empty card.
   const showJobsListLoader =
     statusFilter === 'ONGOING'
@@ -7362,8 +7369,14 @@ const AdminDashboard = () => {
           
           {/* Customer Cards with Jobs */}
           <div className="space-y-6" data-admin-customer-list>
-            {showJobsListLoader ? (
-              <AdminInlineLoader message={`Loading ${jobsListRefreshLabel} jobs...`} />
+            {showJobsListLoader || searchResultsPending ? (
+              <AdminInlineLoader
+                message={
+                  searchResultsPending
+                    ? `Searching for "${searchTerm}"...`
+                    : `Loading ${jobsListRefreshLabel} jobs...`
+                }
+              />
             ) : displayedCustomers.length > 0 ? (
               <AdminDashboardListProvider data={adminListData} actionsRef={adminListActionsRef}>
                 <AdminCustomerJobsList />
