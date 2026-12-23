@@ -223,6 +223,7 @@ const server = http.createServer((req, res) => {
     delete require.cache[require.resolve('./whatsapp-booking-bot')];
     delete require.cache[require.resolve('./whatsapp-eleven-support')];
     delete require.cache[require.resolve('./whatsapp-ai-auto-reply')];
+    delete require.cache[require.resolve('./whatsapp-service-reminder-book')];
     handler = loadFn('whatsapp-webhook');
   } else if (req.url.startsWith('/.netlify/functions/whatsapp-events')) {
     handler = whatsappEvents;

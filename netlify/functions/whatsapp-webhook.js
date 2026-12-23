@@ -27,6 +27,7 @@ const { handleUnsolicitedInboundMedia } = require('./whatsapp-unsolicited-media'
 const { handlePayQrWatchInbound } = require('./whatsapp-pay-qr-helper');
 const { handlePdfAuthenticityOtpInbound } = require('./whatsapp-pdf-authenticity-otp');
 const { handleDocumentAcceptInbound } = require('./document-accept-inbound');
+const { handleServiceReminderBookNow } = require('./whatsapp-service-reminder-book');
 const { handleDocumentShareDelivery } = require('./document-share-delivery');
 
 function readRawBody(event) {
@@ -176,11 +177,30 @@ async function persistInboundMessages(db, accessToken, phoneNumberId, value, sum
       }
     }
 
+    // Water-filter reminder Book now → next-day job (before booking bot).
+    let serviceReminderBookHandled = false;
+    if (!authenticityOtpHandled && !documentAcceptHandled && accessToken && phoneNumberId) {
+      try {
+        const contactName = String(value?.contacts?.[0]?.profile?.name || '').trim();
+        const bookResult = await handleServiceReminderBookNow({
+          db,
+          accessToken,
+          phoneNumberId,
+          msg,
+          profileName: contactName,
+        });
+        serviceReminderBookHandled = Boolean(bookResult?.handled);
+      } catch (err) {
+        console.warn('[whatsapp-webhook] service reminder book error', err?.message || err);
+      }
+    }
+
     // 24h-window booking bot (reply buttons). Failures must not break webhook ACK.
     if (
       msgType !== 'reaction' &&
       !authenticityOtpHandled &&
       !documentAcceptHandled &&
+      !serviceReminderBookHandled &&
       !skipBookingBot &&
       accessToken &&
       phoneNumberId
