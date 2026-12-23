@@ -742,6 +742,12 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
   const threadContentRef = useRef<HTMLDivElement | null>(null);
   const loadOlderSentinelRef = useRef<HTMLDivElement | null>(null);
   const stickToBottomRef = useRef(true);
+  /** Applied in layout after older messages are prepended or unhidden. */
+  const threadScrollAdjustRef = useRef<
+    | { mode: 'bottom' }
+    | { mode: 'preserve'; prevHeight: number; prevTop: number }
+    | null
+  >(null);
   const [showJumpToLatest, setShowJumpToLatest] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const backupImportInputRef = useRef<HTMLInputElement | null>(null);
@@ -1267,17 +1273,16 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
         setThreadHasMoreOlder(pageHasMore);
       }
       threadMessagesRef.current = merged;
+      const boxBefore = messagesScrollRef.current;
+      threadScrollAdjustRef.current = keepBottom
+        ? { mode: 'bottom' }
+        : {
+            mode: 'preserve',
+            prevHeight: boxBefore?.scrollHeight ?? prevHeight,
+            prevTop: boxBefore?.scrollTop ?? prevTop,
+          };
       setThreadMessages(merged);
       writeWhatsAppThreadMessagesCache(phone, merged, threadHasMoreOlderRef.current);
-      requestAnimationFrame(() => {
-        const box = messagesScrollRef.current;
-        if (!box) return;
-        if (keepBottom) {
-          box.scrollTop = box.scrollHeight;
-        } else {
-          box.scrollTop = box.scrollHeight - prevHeight + prevTop;
-        }
-      });
     } finally {
       threadLoadingOlderRef.current = false;
       setThreadLoadingOlder(false);
@@ -1314,6 +1319,21 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
     if (!selectedPhoneRef.current) return;
     const alreadyShowingOlder = threadShowOlderRef.current;
     if (!alreadyShowingOlder) {
+      const todayCount = threadMessagesRef.current.filter((m) =>
+        isLocalDayKey(m.created_at, localDayKey())
+      ).length;
+      const box = messagesScrollRef.current;
+      // Unhiding older rows grows the thread upward. Keep the messages already
+      // on screen in place. An empty today view has no anchor, so open on the
+      // latest older messages instead of jumping to the oldest.
+      threadScrollAdjustRef.current =
+        todayCount === 0
+          ? { mode: 'bottom' }
+          : {
+              mode: 'preserve',
+              prevHeight: box?.scrollHeight ?? 0,
+              prevTop: box?.scrollTop ?? 0,
+            };
       threadShowOlderRef.current = true;
       setThreadShowOlder(true);
     }
@@ -1788,6 +1808,7 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
     }
     const phoneDigits = toWhatsAppPhoneDigits(selectedPhone);
     stickToBottomRef.current = true;
+    threadScrollAdjustRef.current = null;
     setShowJumpToLatest(false);
     const cached = peekWhatsAppThreadMessagesCache(phoneDigits);
     if (cached?.messages?.length) {
@@ -1854,6 +1875,26 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
       void revealOlderHistoryRef.current();
     }
   }, [isNearBottom]);
+
+  // After older messages appear above the current view, restore the reading position.
+  useLayoutEffect(() => {
+    const pending = threadScrollAdjustRef.current;
+    if (!pending) return;
+    const el = messagesScrollRef.current;
+    if (!el) return;
+    threadScrollAdjustRef.current = null;
+    if (pending.mode === 'bottom') {
+      el.scrollTop = el.scrollHeight;
+      stickToBottomRef.current = true;
+      setShowJumpToLatest(false);
+      return;
+    }
+    const delta = el.scrollHeight - pending.prevHeight;
+    el.scrollTop = pending.prevTop + Math.max(0, delta);
+    const near = isNearBottom(el);
+    stickToBottomRef.current = near;
+    setShowJumpToLatest(!near && el.scrollHeight > el.clientHeight + 40);
+  }, [threadShowOlder, threadMessages, threadLoadingOlder, isNearBottom]);
 
   // Jump to latest when opening a chat / load finishes — only if stuck to bottom.
   useLayoutEffect(() => {
