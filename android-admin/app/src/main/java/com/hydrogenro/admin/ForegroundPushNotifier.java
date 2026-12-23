@@ -4,8 +4,6 @@ import android.app.Notification;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.util.Log;
 import androidx.core.app.NotificationCompat;
@@ -135,20 +133,6 @@ public final class ForegroundPushNotifier {
             .setDefaults(Notification.DEFAULT_ALL)
             .setContentIntent(openPending)
             .setAutoCancel(true);
-
-        if (isWhatsApp) {
-            try {
-                Bitmap large = BitmapFactory.decodeResource(
-                    context.getResources(),
-                    R.drawable.ic_notify_whatsapp
-                );
-                if (large != null) {
-                    builder.setLargeIcon(large);
-                }
-            } catch (Exception ignored) {
-                /* keep small icon only */
-            }
-        }
 
         int notifId = 0;
         String waMessageId = data != null ? data.get("waMessageId") : null;

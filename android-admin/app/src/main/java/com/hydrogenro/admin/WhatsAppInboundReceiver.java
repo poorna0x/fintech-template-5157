@@ -5,8 +5,6 @@ import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
@@ -100,16 +98,6 @@ public class WhatsAppInboundReceiver extends BroadcastReceiver {
             .setDefaults(Notification.DEFAULT_ALL)
             .setContentIntent(openPending)
             .setAutoCancel(true);
-
-        try {
-            Bitmap large = BitmapFactory.decodeResource(
-                context.getResources(),
-                R.drawable.ic_notify_whatsapp
-            );
-            if (large != null) builder.setLargeIcon(large);
-        } catch (Exception ignored) {
-            /* keep small icon */
-        }
 
         if (token != null && !token.isEmpty() && actionUrl != null && !actionUrl.isEmpty()) {
             builder.addAction(replyAction(context, notificationId, token, actionUrl, title, body, tag, phone, waMessageId));
