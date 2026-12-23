@@ -1582,7 +1582,29 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
         const n = dry.wouldDeleteRows ?? 0;
         const mediaN = dry.withMedia ?? 0;
         if (n === 0) {
-          toast.message('Nothing to delete', { id: toastId });
+          // toast.message keeps the loading spinner; replace the toast so it stops.
+          if (opts.phoneE164) {
+            const phone = toWhatsAppPhoneDigits(opts.phoneE164);
+            invalidateWhatsAppThreadMessagesCache(phone);
+            const dropPhone = (list: WhatsAppThread[]) =>
+              list.filter((t) => toWhatsAppPhoneDigits(t.phone_e164) !== phone);
+            setThreads((prev) => {
+              const next = dropPhone(prev);
+              writeWhatsAppInboxThreadsCache(next, {
+                rangeKey: inboxListRangeKey(listRangeRef.current),
+              });
+              return next;
+            });
+            setSearchThreads((prev) => dropPhone(prev));
+            if (toWhatsAppPhoneDigits(selectedPhoneRef.current) === phone) {
+              setSelectedPhone(null);
+              threadMessagesRef.current = [];
+              setThreadMessages([]);
+            }
+            toast.success('Empty chat cleared', { id: toastId });
+          } else {
+            toast.success('Nothing to delete', { id: toastId });
+          }
           return;
         }
         if (
