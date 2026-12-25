@@ -464,6 +464,13 @@ function buildFallbackAttempts(primaryName, bodyParams, hasDocHeader, headerComp
     push(VISIT, [name, when]);
   }
 
+  // Calling purifier-due v4 (emoji utility copy) → approved v3 while Meta reviews v4.
+  if (/^svc_wf_service_(ero|hro)_v4$/i.test(primaryName)) {
+    const suffix = /_hro/.test(primaryName) ? 'hro' : 'ero';
+    const lastService = String(bodyParams?.[1] || '').trim() || 'not on file yet';
+    push(`svc_wf_service_${suffix}_v3`, [name, lastService]);
+  }
+
   // Filter-due notice → service-due letter. Same {{1}} name and {{2}} what is due.
   if (/^filter_due_notice_(ero|hro)_v1$/i.test(primaryName)) {
     const suffix = /_hro/.test(primaryName) ? 'hro' : 'ero';

@@ -107,6 +107,7 @@ export default function CallingBulkWhatsAppDialog({
           brand: sample.brand || undefined,
           model: sample.model || undefined,
           daysSinceService: sample.daysSinceService,
+          lastServiceDate: sample.lastServiceDate,
           lastServiceSubType: sample.lastServiceSubType,
         }),
         template,

@@ -66,11 +66,11 @@ describe('calling service due and missed call cold params', () => {
       undefined,
       '2026-03-12T10:00:00.000Z'
     );
-    expect(cold.name).toBe('svc_wf_service_hro_v3');
+    expect(cold.name).toBe('svc_wf_service_hro_v4');
     expect(cold.bodyParams[0]).toBe('Anil');
     expect(cold.bodyParams[1]).toMatch(/12 Mar 2026/);
     const eleven = callingColdTemplateFor('water_filter', 'Anil', '', 'elevenro');
-    expect(eleven.name).toBe('svc_wf_service_ero_v3');
+    expect(eleven.name).toBe('svc_wf_service_ero_v4');
     expect(eleven.bodyParams[1]).toBe('not on file yet');
   });
 

@@ -82,6 +82,7 @@ export const CALLING_WA_TEMPLATE_META: Record<
 export type CallingMessageContext = {
   fullName: string;
   daysSinceService?: number | null;
+  lastServiceDate?: string | null;
   lastServiceSubType?: string | null;
   deviceBrand?: string | null;
   deviceModel?: string | null;
@@ -121,11 +122,13 @@ export function callingContextFromCustomer(customer: {
   brand?: string;
   model?: string;
   daysSinceService?: number | null;
+  lastServiceDate?: string | null;
   lastServiceSubType?: string | null;
 }): CallingMessageContext {
   return {
     fullName: whatsappGreetingName(customer.fullName || customer.name, 'there'),
     daysSinceService: customer.daysSinceService ?? null,
+    lastServiceDate: customer.lastServiceDate ?? null,
     lastServiceSubType: customer.lastServiceSubType ?? null,
     deviceBrand: firstEquipmentPart(customer.brand),
     deviceModel: firstEquipmentPart(customer.model),
@@ -162,7 +165,7 @@ export function waterFilterServiceColdTemplateName(
   _daysSinceService?: number | null
 ): string {
   const suffix = documentBrand === 'elevenro' ? 'ero' : 'hro';
-  return `svc_wf_service_${suffix}_v3`;
+  return `svc_wf_service_${suffix}_v4`;
 }
 
 export function buildWaterFilterServiceReminder(
@@ -170,14 +173,15 @@ export function buildWaterFilterServiceReminder(
   documentBrand: DocumentBrand
 ): string {
   const brandName = getDocumentBrandLabel(documentBrand);
+  const lastService = formatLastServiceDateLabel(ctx.lastServiceDate);
   return [
     `Hi ${ctx.fullName} 👋`,
     '',
     `This is ${brandName}. Your purifier service is due.`,
     '',
-    '💧 Regular service keeps your drinking water clean and safe. Filters and the membrane work every day, so a timely service keeps the water fresh.',
+    `💧 Last service date: ${lastService}`,
     '',
-    '✨ Ready for clean, safe drinking water? Tap Book now and we will book your purifier service.',
+    '📅 Tap Book now below (or reply Book now) to schedule this service visit. We will confirm the date on this chat.',
   ].join('\n');
 }
 

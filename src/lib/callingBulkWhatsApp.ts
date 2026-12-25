@@ -188,11 +188,17 @@ export async function sendCallingWhatsAppOne(opts: {
     'svc_visit_reminder',
     'svc_smoke_update',
   ];
+  const waterFilterFallbacks = [
+    `svc_wf_service_${suffix}_v4`,
+    `svc_wf_service_${suffix}_v3`,
+  ];
   const coldApproved =
     Boolean(coldName) &&
     (approved == null ||
       approved.size === 0 ||
       approved.has(coldName.toLowerCase()) ||
+      (opts.template === 'water_filter' &&
+        waterFilterFallbacks.some((n) => approved.has(n.toLowerCase()))) ||
       ((opts.template === 'service_due' || opts.template === 'filter_due') &&
         serviceDueFallbacks.some((n) => approved.has(n.toLowerCase()))));
 

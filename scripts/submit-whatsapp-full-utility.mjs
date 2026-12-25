@@ -1200,21 +1200,23 @@ const SERVICE_DUE_LETTER_V4_TEMPLATES = buildServiceDueLetterV4Templates();
 /**
  * Calling purifier-service reminder — one copy for 6-month and 1-year customers.
  * v1/v2 used promotional “clean and safe / Ready for…” lines and Meta moved them to MARKETING.
- * v3 follows the approved UTILITY service-due letter: account update + last service date + Book now.
+ * v3 kept UTILITY with plain letter copy.
+ * v4 restores the old greeting + light emojis, but stays transactional: due notice,
+ * last service date, and Book now. No sales lines.
  */
 function buildWaterFilterServiceTemplates() {
   const out = [];
   for (const [suffix, b] of Object.entries(LETTER_BRANDS)) {
     out.push({
-      name: `svc_wf_service_${suffix}_v3`,
+      name: `svc_wf_service_${suffix}_v4`,
       body: [
-        'Hi {{1}},',
-        `This is an update from ${b.label} regarding your water purifier service schedule.`,
+        'Hi {{1}} 👋',
         '',
-        'Your purifier service is due.',
-        'Last service date: {{2}}',
+        `This is ${b.label}. Your purifier service is due.`,
         '',
-        'Tap Book now below (or reply Book now) to schedule a visit. We will confirm the date on this chat.',
+        '💧 Last service date: {{2}}',
+        '',
+        '📅 Tap Book now below (or reply Book now) to schedule this service visit. We will confirm the date on this chat.',
       ].join('\n'),
       examples: ['Rahul', '12 Mar 2026'],
     });
