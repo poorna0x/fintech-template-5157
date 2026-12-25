@@ -165,7 +165,7 @@ export function waterFilterServiceColdTemplateName(
   _daysSinceService?: number | null
 ): string {
   const suffix = documentBrand === 'elevenro' ? 'ero' : 'hro';
-  return `svc_wf_service_${suffix}_v4`;
+  return `svc_wf_service_${suffix}_v5`;
 }
 
 export function buildWaterFilterServiceReminder(
@@ -173,15 +173,14 @@ export function buildWaterFilterServiceReminder(
   documentBrand: DocumentBrand
 ): string {
   const brandName = getDocumentBrandLabel(documentBrand);
-  const lastService = formatLastServiceDateLabel(ctx.lastServiceDate);
   return [
     `Hi ${ctx.fullName} 👋`,
     '',
-    `This is ${brandName}. Your purifier service is due.`,
+    `This is ${brandName}.`,
+    'Your water purifier service is due. 💧',
     '',
-    `💧 Last service date: ${lastService}`,
-    '',
-    '📅 Tap Book now below (or reply Book now) to schedule this service visit. We will confirm the date on this chat.',
+    '📅 Tap Book now to schedule the visit.',
+    'We will confirm the date on this chat.',
   ].join('\n');
 }
 
@@ -418,7 +417,7 @@ export function callingColdTemplateFor(
     return {
       name: waterFilterServiceColdTemplateName(documentBrand, daysSinceService),
       languageCode: 'en',
-      bodyParams: [name, formatLastServiceDateLabel(lastServiceDate)],
+      bodyParams: [name],
     };
   }
   if (template === 'filter_due') {

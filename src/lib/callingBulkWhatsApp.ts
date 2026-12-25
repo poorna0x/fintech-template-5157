@@ -189,6 +189,7 @@ export async function sendCallingWhatsAppOne(opts: {
     'svc_smoke_update',
   ];
   const waterFilterFallbacks = [
+    `svc_wf_service_${suffix}_v5`,
     `svc_wf_service_${suffix}_v4`,
     `svc_wf_service_${suffix}_v3`,
   ];
