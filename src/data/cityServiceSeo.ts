@@ -13,17 +13,6 @@ export interface PriorityCity {
 /** Tier 1–3 cities — matches business priority for statewide SEO. */
 export const PRIORITY_CITIES: PriorityCity[] = [
   { slug: 'bengaluru', name: 'Bengaluru', tier: 1, district: 'Bengaluru Urban', alternateNames: ['Bangalore'] },
-  { slug: 'mysuru', name: 'Mysuru', tier: 1, district: 'Mysuru', alternateNames: ['Mysore'] },
-  { slug: 'mangaluru', name: 'Mangaluru', tier: 1, district: 'Dakshina Kannada', alternateNames: ['Mangalore'] },
-  { slug: 'hubballi', name: 'Hubballi', tier: 2, district: 'Dharwad', alternateNames: ['Hubli'] },
-  { slug: 'dharwad', name: 'Dharwad', tier: 2, district: 'Dharwad' },
-  { slug: 'belagavi', name: 'Belagavi', tier: 2, district: 'Belagavi', alternateNames: ['Belgaum'] },
-  { slug: 'tumakuru', name: 'Tumakuru', tier: 2, district: 'Tumakuru', alternateNames: ['Tumkur'] },
-  { slug: 'shivamogga', name: 'Shivamogga', tier: 2, district: 'Shivamogga', alternateNames: ['Shimoga'] },
-  { slug: 'davanagere', name: 'Davanagere', tier: 2, district: 'Davanagere' },
-  { slug: 'kalaburagi', name: 'Kalaburagi', tier: 2, district: 'Kalaburagi', alternateNames: ['Gulbarga'] },
-  { slug: 'hassan', name: 'Hassan', tier: 2, district: 'Hassan' },
-  { slug: 'udupi', name: 'Udupi', tier: 2, district: 'Udupi' },
 ];
 
 export const PRIORITY_CITY_SLUGS = new Set(PRIORITY_CITIES.map((c) => c.slug));
@@ -257,15 +246,7 @@ export function buildCityServicePageSeo(
 /** Hub links grouped by tier for /service-areas and /services internal linking. */
 export const CITY_SERVICE_HUB_GROUPS: { title: string; pages: CityServicePage[] }[] = [
   {
-    title: 'Tier 1 — Bengaluru, Mysuru & Mangaluru',
-    pages: cityServicePageList.filter((p) => p.cityTier === 1),
-  },
-  {
-    title: 'Tier 2 — Hubballi, Belagavi, Tumakuru, Hassan, Udupi & more',
-    pages: cityServicePageList.filter((p) => p.cityTier === 2),
-  },
-  {
-    title: 'Tier 3 — Expanding markets',
-    pages: cityServicePageList.filter((p) => p.cityTier === 3),
+    title: 'Bengaluru',
+    pages: cityServicePageList,
   },
 ];

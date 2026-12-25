@@ -95,7 +95,7 @@ const Contact = () => {
                   </div>
                   <h3 className="text-2xl font-semibold mb-4 text-foreground">Service Areas</h3>
                   <p className="text-sm text-muted-foreground">
-                    We provide RO services across all areas of Bengaluru and parts of Kolar and Ramanagar districts.
+                    We provide RO services across all areas of Bengaluru.
                   </p>
                 </CardContent>
               </Card>

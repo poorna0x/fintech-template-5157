@@ -433,7 +433,13 @@ export const locationSeoList: LocationSEO[] = (() => {
   karnatakaSeedsToLocationSeo(KARNATAKA_DISTRICT_EXPANSION_SEEDS).forEach(add);
   karnatakaSeedsToLocationSeo(HASSAN_UDUPI_MANGALURU_LANDMARK_SEEDS).forEach(add);
   BENGALURU_ZONE_EXPANSION.forEach(add);
-  return merged;
+  return merged
+    .filter((loc) => loc.region === 'Bengaluru' || loc.slug === 'ro-service-bengaluru')
+    .map((loc) =>
+      loc.slug === 'ro-service-bengaluru'
+        ? { ...loc, region: 'Bengaluru', district: loc.district ?? 'Bengaluru Urban' }
+        : loc
+    );
 })();
 
 /** Bengaluru locality slugs for crawler bootstrap (non-Bengaluru defaults to Karnataka). */

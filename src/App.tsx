@@ -84,6 +84,14 @@ function SeoLandingRoute() {
   if (findLocationPage(pathname)) {
     return <ServiceAreas />;
   }
+  const slug = pathname.replace(/^\//, '').replace(/\/$/, '');
+  if (
+    /^(ro-service-|ro-installation-in-|commercial-ro-plant-in-|water-softener-installation-in-|borewell-water-filter-in-|apartment-water-softener-in-|industrial-ro-plant-in-|ro-amc-in-)/.test(
+      slug
+    )
+  ) {
+    return <Navigate to="/service-areas" replace />;
+  }
   return <NotFound />;
 }
 
