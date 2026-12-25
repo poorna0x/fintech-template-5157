@@ -165,7 +165,7 @@ export function waterFilterServiceColdTemplateName(
   _daysSinceService?: number | null
 ): string {
   const suffix = documentBrand === 'elevenro' ? 'ero' : 'hro';
-  return `svc_wf_service_${suffix}_v6`;
+  return `svc_wf_service_${suffix}_v7`;
 }
 
 export function buildWaterFilterServiceReminder(
@@ -176,7 +176,9 @@ export function buildWaterFilterServiceReminder(
   return [
     `Hi ${ctx.fullName} 👋`,
     '',
-    `This is ${brandName}. Your water purifier service is due. 💧`,
+    `This is ${brandName}. Your purifier service is due.`,
+    '',
+    '💧 Regular service keeps your drinking water clean and safe. Filters and the membrane work every day, so a timely service keeps the water fresh.',
     '',
     '📅 Tap Book now to schedule the visit.',
   ].join('\n');
