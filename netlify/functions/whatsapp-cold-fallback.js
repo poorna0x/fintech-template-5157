@@ -464,9 +464,9 @@ function buildFallbackAttempts(primaryName, bodyParams, hasDocHeader, headerComp
     push(VISIT, [name, when]);
   }
 
-  // Calling purifier-due v5 (name only) → approved v3 while Meta reviews v5.
+  // Calling purifier-due v6/v5 (name only) → approved v3 while Meta reviews.
   // v3 still needs {{2}}, so use a neutral last-service label.
-  if (/^svc_wf_service_(ero|hro)_v5$/i.test(primaryName)) {
+  if (/^svc_wf_service_(ero|hro)_v[56]$/i.test(primaryName)) {
     const suffix = /_hro/.test(primaryName) ? 'hro' : 'ero';
     push(`svc_wf_service_${suffix}_v3`, [name, 'not on file yet']);
   }

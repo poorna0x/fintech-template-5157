@@ -200,14 +200,14 @@ function testMissedCallV5FallsBackToV4WithNameOnly() {
   assert.ok(attempts.some((attempt) => attempt.name === 'svc_missed_call_v3'));
 }
 
-function testCallingPurifierDueV5FallsBackToV3() {
-  const attempts = buildFallbackAttempts('svc_wf_service_hro_v5', ['Rahul'], false);
+function testCallingPurifierDueV6FallsBackToV3() {
+  const attempts = buildFallbackAttempts('svc_wf_service_hro_v6', ['Rahul'], false);
   const v3 = attempts.find((attempt) => attempt.name === 'svc_wf_service_hro_v3');
-  assert.ok(v3, 'v5 must fall back to approved utility v3');
+  assert.ok(v3, 'v6 must fall back to approved utility v3');
   assert.deepEqual(v3.params, ['Rahul', 'not on file yet']);
 }
 
-testCallingPurifierDueV5FallsBackToV3();
+testCallingPurifierDueV6FallsBackToV3();
 testDocumentFallbacksKeepPdfHeader();
 testQuickCustomerColdPrimary();
 testAskLocationV2FallsBackToApprovedUtility();

@@ -165,7 +165,7 @@ export function waterFilterServiceColdTemplateName(
   _daysSinceService?: number | null
 ): string {
   const suffix = documentBrand === 'elevenro' ? 'ero' : 'hro';
-  return `svc_wf_service_${suffix}_v5`;
+  return `svc_wf_service_${suffix}_v6`;
 }
 
 export function buildWaterFilterServiceReminder(
@@ -176,11 +176,9 @@ export function buildWaterFilterServiceReminder(
   return [
     `Hi ${ctx.fullName} 👋`,
     '',
-    `This is ${brandName}.`,
-    'Your water purifier service is due. 💧',
+    `This is ${brandName}. Your water purifier service is due. 💧`,
     '',
     '📅 Tap Book now to schedule the visit.',
-    'We will confirm the date on this chat.',
   ].join('\n');
 }
 
