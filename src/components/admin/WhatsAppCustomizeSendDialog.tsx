@@ -23,10 +23,16 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { resolveCustomerSendBrand } from '@/lib/admin-email-sources';
 import {
-  loadApprovedWhatsAppTemplateNameSet,
   sendCallingWhatsAppOne,
+  sleepMs,
   type CallingDeliveryMode,
 } from '@/lib/callingBulkWhatsApp';
+import {
+  buildCallingOutboundItem,
+  callingWhatsAppJobFinished,
+  queueCallingWhatsAppJob,
+  readCallingWhatsAppJob,
+} from '@/lib/callingWhatsAppBackground';
 import {
   buildCallingWhatsAppMessage,
   CALLING_WA_TEMPLATE_META,
@@ -70,6 +76,10 @@ export type WhatsAppCustomizeSendDialogProps = {
   lastServiceDate?: string | null;
   /** Show editable when-label field (service reminders) */
   showWhenLabelField?: boolean;
+  /** Calling page: server records WhatsApp in call history after send. */
+  recordCalling?: boolean;
+  reminderId?: string | null;
+  reminderNote?: string | null;
   onSent?: (payload: { phone: string; message: string; via: string }) => void | Promise<void>;
 };
 
@@ -91,6 +101,9 @@ export function WhatsAppCustomizeSendDialog({
   serviceWhenLabel: initialWhenLabel,
   lastServiceDate,
   showWhenLabelField = false,
+  recordCalling = false,
+  reminderId = null,
+  reminderNote = null,
   onSent,
 }: WhatsAppCustomizeSendDialogProps) {
   const { cloudApiOn } = useWhatsAppCloudApiGate(source);
@@ -231,44 +244,82 @@ export function WhatsAppCustomizeSendDialog({
 
     setSending(true);
     try {
-      const approved = await loadApprovedWhatsAppTemplateNameSet();
-      const result = await sendCallingWhatsAppOne({
-        customer: {
-          id: customerId || '',
-          fullName: customerName,
-          phone: resolved.phone,
-          daysSinceService: ctx.daysSinceService,
+      if (deliveryMode === 'wa_me') {
+        const result = await sendCallingWhatsAppOne({
+          customer: {
+            id: customerId || '',
+            fullName: customerName,
+            phone: resolved.phone,
+            daysSinceService: ctx.daysSinceService,
+            lastServiceDate,
+          },
+          toPhone: resolved.phone,
+          message: text,
+          template,
+          brand,
+          deliveryMode,
+          source,
+          serviceWhenLabel: whenLabel,
           lastServiceDate,
-        },
-        toPhone: resolved.phone,
-        message: text,
-        template,
-        brand,
-        deliveryMode,
-        source,
-        serviceWhenLabel: whenLabel,
-        lastServiceDate,
-        approvedTemplateNames: approved.size ? approved : undefined,
-      });
-
-      if (!result.ok) {
-        toast.error(result.error || 'Send failed');
+        });
+        if (!result.ok) {
+          toast.error(result.error || 'Send failed');
+          return;
+        }
+        await onSent?.({
+          phone: resolved.phone,
+          message: text,
+          via: result.via,
+        });
+        onOpenChange(false);
+        toast.success('Opened phone WhatsApp');
         return;
       }
 
-      await onSent?.({
-        phone: resolved.phone,
-        message: text,
-        via: result.via,
+      const queued = await queueCallingWhatsAppJob({
+        source,
+        recordCalling,
+        reminderId,
+        reminderNote,
+        items: [
+          buildCallingOutboundItem({
+            customerId,
+            customerName,
+            phone: resolved.phone,
+            message: text,
+            template,
+            brand,
+            daysSinceService: ctx.daysSinceService,
+            lastServiceDate,
+            serviceWhenLabel: whenLabel,
+          }),
+        ],
       });
+      if (queued.ok === false) {
+        toast.error(queued.error);
+        return;
+      }
 
       onOpenChange(false);
-      if (result.via === 'wa_me') {
-        toast.success('Opened phone WhatsApp');
-      } else if (result.usedTemplate) {
-        toast.success('Sent via cold template');
-      } else {
-        toast.success('Sent via WhatsApp API');
+      toast.success('WhatsApp is sending. You can close the app.');
+
+      for (let i = 0; i < 40; i++) {
+        await sleepMs(750);
+        const job = await readCallingWhatsAppJob(queued.jobId);
+        if (!job) continue;
+        if (!callingWhatsAppJobFinished(job.status)) continue;
+        const row = job.results[0];
+        if (row?.status === 'sent') {
+          await onSent?.({
+            phone: resolved.phone,
+            message: text,
+            via: row.detail?.includes('template') ? 'api' : 'api',
+          });
+          toast.success(row.detail?.includes('template') ? 'Sent via cold template' : 'Sent via WhatsApp API');
+        } else {
+          toast.error(row?.detail || job.error || 'WhatsApp send failed');
+        }
+        return;
       }
     } finally {
       setSending(false);

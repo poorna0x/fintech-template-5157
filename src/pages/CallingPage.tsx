@@ -1658,17 +1658,24 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
           templateOptions={CALLING_WA_REMINDER_TEMPLATES}
           lastServiceDate={selectedCustomerForWhatsApp.lastServiceDate}
           messageContext={waMessageContext || undefined}
-          onSent={async ({ phone, message }) => {
-            await recordCall(
-              selectedCustomerForWhatsApp.id,
-              'WHATSAPP',
-              phone,
-              message,
-              'COMPLETED',
-              undefined,
-              { quiet: true }
-            );
-            setBookPromptIds((prev) => new Set(prev).add(selectedCustomerForWhatsApp.id));
+          recordCalling
+          onSent={async ({ phone, message, via }) => {
+            const customerId = selectedCustomerForWhatsApp.id;
+            if (via === 'wa_me') {
+              await recordCall(customerId, 'WHATSAPP', phone, message, 'COMPLETED', undefined, {
+                quiet: true,
+              });
+            } else {
+              const now = new Date().toISOString();
+              setPageRows((prev) =>
+                prev.map((c) =>
+                  c.id === customerId
+                    ? { ...c, lastWhatsAppAt: now, daysSinceWhatsApp: 0, lastWhatsAppStatus: 'COMPLETED' }
+                    : c
+                )
+              );
+            }
+            setBookPromptIds((prev) => new Set(prev).add(customerId));
           }}
         />
       )}
@@ -1681,10 +1688,21 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
         }}
         customers={bulkQueue}
         defaultTemplate="water_filter"
-        onRecordSent={async (customerId, phone, message) => {
-          await recordCall(customerId, 'WHATSAPP', phone, message, 'COMPLETED', undefined, {
-            quiet: true,
-          });
+        onRecordSent={async (customerId, phone, message, via) => {
+          if (via === 'wa_me') {
+            await recordCall(customerId, 'WHATSAPP', phone, message, 'COMPLETED', undefined, {
+              quiet: true,
+            });
+          } else {
+            const now = new Date().toISOString();
+            setPageRows((prev) =>
+              prev.map((c) =>
+                c.id === customerId
+                  ? { ...c, lastWhatsAppAt: now, daysSinceWhatsApp: 0, lastWhatsAppStatus: 'COMPLETED' }
+                  : c
+              )
+            );
+          }
           setBookPromptIds((prev) => new Set(prev).add(customerId));
         }}
       />

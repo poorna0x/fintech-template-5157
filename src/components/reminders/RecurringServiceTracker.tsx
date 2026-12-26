@@ -1381,6 +1381,8 @@ export function RecurringServiceTracker({
           defaultTemplate="service_due"
           showWhenLabelField
           serviceWhenLabel={formatServiceReminderWhenLabel(waReminder.reminder_at)}
+          reminderId={waReminder.id}
+          reminderNote={waReminder.status_note ?? null}
           onSent={async () => {
             await markCalled(waReminder);
           }}

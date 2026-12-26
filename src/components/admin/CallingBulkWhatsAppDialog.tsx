@@ -33,6 +33,13 @@ import {
   type CallingBulkCustomer,
 } from '@/lib/callingBulkWhatsApp';
 import {
+  buildCallingOutboundItem,
+  callingWhatsAppJobFinished,
+  controlCallingWhatsAppJob,
+  queueCallingWhatsAppJob,
+  readCallingWhatsAppJob,
+} from '@/lib/callingWhatsAppBackground';
+import {
   buildCallingWhatsAppMessage,
   callingContextFromCustomer,
   type CallingWhatsAppTemplate,
@@ -53,7 +60,12 @@ type Props = {
   onOpenChange: (open: boolean) => void;
   customers: CallingBulkCustomer[];
   defaultTemplate?: CallingWhatsAppTemplate;
-  onRecordSent: (customerId: string, phone: string, message: string) => Promise<void>;
+  onRecordSent: (
+    customerId: string,
+    phone: string,
+    message: string,
+    via: 'api' | 'wa_me'
+  ) => Promise<void>;
 };
 
 const API_DELAY_MS = 1100;
@@ -77,6 +89,8 @@ export default function CallingBulkWhatsAppDialog({
   const pauseRef = useRef(false);
   const stopRef = useRef(false);
   const runTokenRef = useRef(0);
+  const jobIdRef = useRef<string | null>(null);
+  const recordedRef = useRef(new Set<string>());
 
   const sample = customers[0] || null;
   const sampleName =
@@ -92,8 +106,7 @@ export default function CallingBulkWhatsAppDialog({
       setCurrentIndex(0);
       setDraftTouched(false);
       setBrandMode('auto');
-      pauseRef.current = false;
-      stopRef.current = false;
+      recordedRef.current = new Set();
       runTokenRef.current += 1;
       return;
     }
@@ -209,7 +222,7 @@ export default function CallingBulkWhatsAppDialog({
         });
       } else {
         try {
-          await onRecordSent(customer.id, sendPhone, message);
+          await onRecordSent(customer.id, sendPhone, message, result.via);
           const viaLabel =
             result.via === 'wa_me'
               ? 'wa.me'
@@ -257,6 +270,129 @@ export default function CallingBulkWhatsAppDialog({
     }
   };
 
+  const applyJobProgress = async (jobId: string, token: number) => {
+    const job = await readCallingWhatsAppJob(jobId);
+    if (!job || token !== runTokenRef.current) return job;
+    setCurrentIndex(Math.max(0, job.current_index - (callingWhatsAppJobFinished(job.status) ? 0 : 1)));
+    setRows(
+      customers.map((customer, idx) => {
+        const row = job.results[idx];
+        return {
+          id: customer.id,
+          name: String(customer.fullName || customer.name || 'Customer'),
+          status: row?.status || 'pending',
+          detail: row?.detail,
+        };
+      })
+    );
+    for (let idx = 0; idx < customers.length; idx++) {
+      const row = job.results[idx];
+      const customer = customers[idx];
+      if (row?.status !== 'sent' || recordedRef.current.has(customer.id)) continue;
+      recordedRef.current.add(customer.id);
+      const sendPhone = callingBulkPhone(customer);
+      const brand = brandMode === 'auto' ? 'hydrogenro' : brandMode;
+      const message = buildCallingBulkMessage({
+        customer,
+        template,
+        brand,
+        draftTouched,
+        draftText: draft,
+        sampleName,
+      });
+      try {
+        await onRecordSent(customer.id, sendPhone, message, 'api');
+      } catch {
+        /* history is saved by the server */
+      }
+    }
+    if (job.status === 'paused') setPhase('paused');
+    else if (callingWhatsAppJobFinished(job.status)) setPhase('done');
+    else setPhase('running');
+    return job;
+  };
+
+  const watchBackgroundJob = async (jobId: string, token: number) => {
+    for (;;) {
+      if (token !== runTokenRef.current) return;
+      const job = await applyJobProgress(jobId, token);
+      if (!job) {
+        await sleepMs(1200);
+        continue;
+      }
+      if (callingWhatsAppJobFinished(job.status)) {
+        const sent = job.sent_count;
+        const failed = job.failed_count;
+        const skipped = job.skipped_count;
+        if (job.status === 'cancelled') toast.message('Bulk WhatsApp stopped');
+        else if (sent === 0 && failed + skipped > 0) {
+          toast.error(`Bulk finished — none sent (${failed} failed, ${skipped} skipped).`);
+        } else if (failed > 0) {
+          toast.message(`Bulk finished — ${sent} sent, ${failed} failed, ${skipped} skipped`);
+        } else {
+          toast.success(`Bulk finished — ${sent} sent via WhatsApp API`);
+        }
+        return;
+      }
+      await sleepMs(1200);
+    }
+  };
+
+  const startBackgroundBulk = async () => {
+    const token = ++runTokenRef.current;
+    const queueCustomers = customers.slice();
+    const queueDraft = draft;
+    const queueDraftTouched = draftTouched;
+    const queueBrandMode = brandMode;
+    const queueSampleName = sampleName;
+    setPhase('running');
+    const items = [];
+    for (const customer of queueCustomers) {
+      const sendPhone = callingBulkPhone(customer);
+      let brand;
+      try {
+        brand = await resolveCallingBulkBrand(customer.id, queueBrandMode);
+      } catch {
+        brand = 'hydrogenro' as const;
+      }
+      const message = buildCallingBulkMessage({
+        customer,
+        template,
+        brand,
+        draftTouched: queueDraftTouched,
+        draftText: queueDraft,
+        sampleName: queueSampleName,
+      });
+      items.push(
+        buildCallingOutboundItem({
+          customerId: customer.id,
+          customerName: String(customer.fullName || customer.name || 'Customer'),
+          phone: sendPhone,
+          message,
+          template,
+          brand,
+          daysSinceService: customer.daysSinceService,
+          lastServiceDate: customer.lastServiceDate,
+        })
+      );
+    }
+    const queued = await queueCallingWhatsAppJob({
+      items,
+      source: 'calling',
+      recordCalling: true,
+    });
+    if (queued.ok === false) {
+      if (token === runTokenRef.current) setPhase('setup');
+      toast.error(queued.error);
+      return;
+    }
+    jobIdRef.current = queued.jobId;
+    if (stopRef.current) void controlCallingWhatsAppJob(queued.jobId, 'stop');
+    else if (pauseRef.current) void controlCallingWhatsAppJob(queued.jobId, 'pause');
+    toast.success('Bulk WhatsApp is sending. You can close the app.');
+    if (token === runTokenRef.current) void watchBackgroundJob(queued.jobId, token);
+  };
+
   const startBulk = () => {
     if (!customers.length) {
       toast.error('No customers selected');
@@ -268,7 +404,7 @@ export default function CallingBulkWhatsAppDialog({
     }
     pauseRef.current = false;
     stopRef.current = false;
-    const token = ++runTokenRef.current;
+    recordedRef.current = new Set();
     setRows(
       customers.map((c) => ({
         id: c.id,
@@ -277,24 +413,32 @@ export default function CallingBulkWhatsAppDialog({
       }))
     );
     setCurrentIndex(0);
+    if (cloudApiOn) {
+      void startBackgroundBulk();
+      return;
+    }
+    const token = ++runTokenRef.current;
     void processFrom(0, token);
   };
 
   const handlePause = () => {
     pauseRef.current = true;
     setPhase('paused');
+    if (jobIdRef.current) void controlCallingWhatsAppJob(jobIdRef.current, 'pause');
   };
 
   const handleResume = () => {
     if (phase !== 'paused') return;
     pauseRef.current = false;
     setPhase('running');
+    if (jobIdRef.current) void controlCallingWhatsAppJob(jobIdRef.current, 'resume');
   };
 
   const handleStop = () => {
     stopRef.current = true;
     pauseRef.current = false;
     setPhase('done');
+    if (jobIdRef.current) void controlCallingWhatsAppJob(jobIdRef.current, 'stop');
   };
 
   const busy = phase === 'running' || phase === 'paused';
@@ -303,9 +447,12 @@ export default function CallingBulkWhatsAppDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next && busy) {
+        if (!next && busy && !cloudApiOn) {
           toast.message('Stop the bulk send before closing');
           return;
+        }
+        if (!next && busy && cloudApiOn) {
+          toast.message('Bulk WhatsApp keeps sending on the server.');
         }
         onOpenChange(next);
       }}
@@ -332,7 +479,8 @@ export default function CallingBulkWhatsAppDialog({
               {cloudApiOn ? (
                 <>
                   Inside 24 hours, each customer gets this reminder with a Book now button. Outside
-                  24 hours, the matching approved template is used. Pause or stop anytime.
+                  24 hours, the matching approved template is used. Sending continues if you close
+                  this or the app. Pause or stop anytime.
                 </>
               ) : (
                 <>
@@ -489,6 +637,16 @@ export default function CallingBulkWhatsAppDialog({
                     Done
                   </Button>
                 </>
+              )}
+              {phase === 'running' && cloudApiOn && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 w-full sm:h-10 sm:w-auto"
+                  onClick={() => onOpenChange(false)}
+                >
+                  Close
+                </Button>
               )}
               {phase === 'running' && (
                 <span className="inline-flex w-full items-center justify-center text-xs text-muted-foreground sm:ml-auto sm:w-auto">

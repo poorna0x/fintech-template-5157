@@ -33,6 +33,14 @@ export default defineConfig(({ mode }) => ({
         target: 'http://localhost:8888',
         changeOrigin: true,
       },
+      '/.netlify/functions/whatsapp-outbound-background': {
+        target: 'http://localhost:8888',
+        changeOrigin: true,
+      },
+      '/.netlify/functions/whatsapp-outbound-control': {
+        target: 'http://localhost:8888',
+        changeOrigin: true,
+      },
       '/.netlify/functions/document-share-retry': {
         target: 'http://localhost:8888',
         changeOrigin: true,

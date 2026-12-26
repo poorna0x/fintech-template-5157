@@ -208,6 +208,10 @@ const server = http.createServer((req, res) => {
     handler = loadFn('document-share-background');
   } else if (req.url.startsWith('/.netlify/functions/document-share-retry')) {
     handler = loadFn('document-share-retry');
+  } else if (req.url.startsWith('/.netlify/functions/whatsapp-outbound-background')) {
+    handler = loadFn('whatsapp-outbound-background');
+  } else if (req.url.startsWith('/.netlify/functions/whatsapp-outbound-control')) {
+    handler = loadFn('whatsapp-outbound-control');
   } else if (req.url.startsWith('/.netlify/functions/whatsapp-send')) {
     delete require.cache[require.resolve('./admin-auth-guard')];
     delete require.cache[require.resolve('./ilovepdf-compress-helper')];
