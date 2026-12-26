@@ -41,9 +41,9 @@ public class CallCaptureReceiver extends BroadcastReceiver {
     static final String KEY_AT = "at";
     // Missed-call state machine (separate keys so consuming the auto-search
     // number never breaks missed detection).
-    private static final String KEY_RING_NUMBER = "ring_number";
-    private static final String KEY_RING_AT = "ring_at";
-    private static final String KEY_HAD_RING = "had_ring";
+    static final String KEY_RING_NUMBER = "ring_number";
+    static final String KEY_RING_AT = "ring_at";
+    static final String KEY_HAD_RING = "had_ring";
     // Dedupe the shared-board publish — Android may fire RINGING twice.
     private static final String KEY_PUB_NUMBER = "pub_number";
     private static final String KEY_PUB_AT = "pub_at";
@@ -66,12 +66,37 @@ public class CallCaptureReceiver extends BroadcastReceiver {
         // Always clear ring state when the call ends / is answered, even if
         // detection is off — otherwise a later "detect on" + IDLE can false-fire.
         if (TelephonyManager.EXTRA_STATE_OFFHOOK.equals(state)) {
+            final String answeredNumber = prefs.getString(KEY_RING_NUMBER, null);
+            final long answeredRingAt = prefs.getLong(KEY_RING_AT, 0L);
+            final boolean detect = DevicePrefsPlugin.shouldProcessIncomingCall(context);
             prefs
                 .edit()
                 .remove(KEY_RING_NUMBER)
                 .remove(KEY_RING_AT)
                 .remove(KEY_HAD_RING)
                 .apply();
+            if (detect) {
+                final Context app = context.getApplicationContext();
+                final PendingResult pending = goAsync();
+                new Thread(() -> {
+                    try {
+                        String number = answeredNumber;
+                        if (number == null || number.trim().isEmpty()) {
+                            number = CallerBanner.numberForRing(app, answeredRingAt > 0L ? answeredRingAt : System.currentTimeMillis());
+                        }
+                        if (number != null && !number.trim().isEmpty()) {
+                            app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                                .edit()
+                                .putString(KEY_NUMBER, number.trim())
+                                .putLong(KEY_AT, System.currentTimeMillis())
+                                .apply();
+                            CallerBanner.showIfKnownNow(app, number.trim());
+                        }
+                    } finally {
+                        pending.finish();
+                    }
+                }, "hro-caller-answer").start();
+            }
             return;
         }
 
@@ -89,41 +114,49 @@ public class CallCaptureReceiver extends BroadcastReceiver {
 
         if (TelephonyManager.EXTRA_STATE_RINGING.equals(state)) {
             // Android 9+ / Truecaller may fire RINGING without EXTRA first.
-            String number = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER);
+            String number = extractIncomingNumber(intent);
             long now = System.currentTimeMillis();
+            long ringAt = prefs.getLong(KEY_RING_AT, 0L);
+            if (!prefs.getBoolean(KEY_HAD_RING, false) || ringAt <= 0L) ringAt = now;
             SharedPreferences.Editor ed =
-                prefs.edit().putBoolean(KEY_HAD_RING, true).putLong(KEY_RING_AT, now);
+                prefs.edit().putBoolean(KEY_HAD_RING, true).putLong(KEY_RING_AT, ringAt);
             if (number != null && !number.trim().isEmpty()) {
                 number = number.trim();
                 ed.putString(KEY_NUMBER, number)
                     .putLong(KEY_AT, now)
                     .putString(KEY_RING_NUMBER, number);
-                ed.apply();
-
-                String lastPub = prefs.getString(KEY_PUB_NUMBER, null);
-                long lastPubAt = prefs.getLong(KEY_PUB_AT, 0L);
-                String localName = localCustomerName(context, number);
-                if (
-                    !localName.isEmpty()
-                        && !(number.equals(lastPub) && now - lastPubAt < PUBLISH_DEDUPE_MS)
-                ) {
-                    prefs.edit().putString(KEY_PUB_NUMBER, number).putLong(KEY_PUB_AT, now).apply();
-                    postWithToken(PUBLISH_URL, buildPublishPayload(number, localName, now), number);
-                }
-                try {
-                    CallerBanner.showIfKnown(context, number);
-                } catch (Exception bannerError) {
-                    Log.w(TAG, "caller banner: " + bannerError.getMessage());
-                }
             } else {
-                ed.apply();
-                Log.i(TAG, "RINGING — no EXTRA yet (Truecaller/OEM); will use CallLog on miss");
+                Log.i(TAG, "RINGING — no EXTRA yet (Truecaller/OEM); retrying this ring");
+            }
+            ed.apply();
+
+            final Context app = context.getApplicationContext();
+            final String initial = number;
+            final long session = ringAt;
+            final PendingResult pending = goAsync();
+            new Thread(() -> {
                 try {
-                    CallerBanner.showFromRecentCallLog(context);
+                    String resolved = initial;
+                    if (resolved == null || resolved.trim().isEmpty()) {
+                        resolved = CallerBanner.waitForRingNumber(app, session);
+                    }
+                    if (resolved == null || resolved.trim().isEmpty()) return;
+                    resolved = resolved.trim();
+                    long shownAt = System.currentTimeMillis();
+                    app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                        .edit()
+                        .putString(KEY_NUMBER, resolved)
+                        .putLong(KEY_AT, shownAt)
+                        .putString(KEY_RING_NUMBER, resolved)
+                        .apply();
+                    publishKnownCaller(app, resolved, shownAt);
+                    CallerBanner.showIfKnownNow(app, resolved);
                 } catch (Exception bannerError) {
                     Log.w(TAG, "caller banner: " + bannerError.getMessage());
+                } finally {
+                    pending.finish();
                 }
-            }
+            }, "hro-caller-ring").start();
             return;
         }
 
@@ -166,6 +199,11 @@ public class CallCaptureReceiver extends BroadcastReceiver {
                         .putString(KEY_NUMBER, number)
                         .putLong(KEY_AT, System.currentTimeMillis())
                         .apply();
+                    try {
+                        CallerBanner.showIfKnownNow(app, number);
+                    } catch (Exception bannerError) {
+                        Log.w(TAG, "caller banner: " + bannerError.getMessage());
+                    }
                     String localName = localCustomerName(app, number);
                     if (localName.isEmpty()) return;
                     postWithTokenSync(ALERT_URL, buildMissedPayload(number, localName, session), number);
@@ -217,6 +255,40 @@ public class CallCaptureReceiver extends BroadcastReceiver {
 
     private static String jsonEscape(String value) {
         return value.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+
+    private void publishKnownCaller(Context context, String number, long now) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String lastPub = prefs.getString(KEY_PUB_NUMBER, null);
+        long lastPubAt = prefs.getLong(KEY_PUB_AT, 0L);
+        String localName = localCustomerName(context, number);
+        if (
+            !localName.isEmpty()
+                && !(number.equals(lastPub) && now - lastPubAt < PUBLISH_DEDUPE_MS)
+        ) {
+            prefs.edit().putString(KEY_PUB_NUMBER, number).putLong(KEY_PUB_AT, now).apply();
+            postWithToken(PUBLISH_URL, buildPublishPayload(number, localName, now), number);
+        }
+    }
+
+    private static String extractIncomingNumber(Intent intent) {
+        if (intent == null) return null;
+        String[] keys = {
+            TelephonyManager.EXTRA_INCOMING_NUMBER,
+            "incoming_number",
+            "incomingNumber",
+            "number",
+            "android.intent.extra.PHONE_NUMBER",
+        };
+        for (String key : keys) {
+            try {
+                String value = intent.getStringExtra(key);
+                if (value != null && !value.trim().isEmpty()) return value.trim();
+            } catch (Exception ignored) {
+                /* try the next key */
+            }
+        }
+        return null;
     }
 
     private static String localCustomerName(Context context, String number) {

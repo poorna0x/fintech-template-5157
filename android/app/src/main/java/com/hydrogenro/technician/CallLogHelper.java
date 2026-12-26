@@ -64,6 +64,17 @@ final class CallLogHelper {
      * Best CallLog row for a ring session — closest DATE to {@code ringAtMs}
      * among incoming/missed/rejected/blocked rows in a wide window.
      */
+    /**
+     * Number for the call that is ringing now. Ignores older rows so a previous
+     * customer cannot be shown while this ring still has no CallLog entry.
+     */
+    static String numberForCurrentRing(Context context, long ringAtMs) {
+        if (!hasCallLogPermission(context) || ringAtMs <= 0) return null;
+        Entry best = queryClosest(context, ringAtMs - 8_000L, ringAtMs + 20_000L, ringAtMs, true);
+        if (best == null || best.number == null || best.number.trim().isEmpty()) return null;
+        return best.number.trim();
+    }
+
     static Entry bestIncomingForSession(Context context, long ringAtMs, long sinceEpochMs) {
         if (!hasCallLogPermission(context)) return null;
         long ring = ringAtMs > 0 ? ringAtMs : System.currentTimeMillis();

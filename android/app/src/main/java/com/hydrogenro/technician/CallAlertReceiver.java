@@ -50,8 +50,8 @@ public class CallAlertReceiver extends BroadcastReceiver {
     static final String KEY_CLAIMED_CALL_ID = "claimed_call_id";
     /** Ring session that already POSTed once — never POST again for this ring. */
     static final String KEY_POST_ATTEMPTED_RING = "post_attempted_ring";
-    private static final String KEY_IN_CALL = "in_call";
-    private static final String KEY_HAD_INCOMING_RING = "had_incoming_ring";
+    static final String KEY_IN_CALL = "in_call";
+    static final String KEY_HAD_INCOMING_RING = "had_incoming_ring";
     static final String KEY_INCOMING_ANSWERED = "incoming_answered";
 
     private static final String ALERT_URL =
@@ -110,10 +110,8 @@ public class CallAlertReceiver extends BroadcastReceiver {
 
             String number = extractIncomingNumber(intent);
             if (number == null || number.isEmpty()) {
-                // Truecaller often blanks EXTRA — try CallLog mid-ring (rare but cheap).
-                CallLogHelper.Entry early =
-                    CallLogHelper.bestIncomingForSession(app, ringAt, ringAt - 30_000L);
-                if (early != null) number = early.number;
+                // Truecaller often blanks EXTRA. Only accept a CallLog row from this ring.
+                number = CallLogHelper.numberForCurrentRing(app, ringAt);
             }
             if (number != null && !number.trim().isEmpty()) {
                 String cleaned = number.trim();
@@ -125,16 +123,35 @@ public class CallAlertReceiver extends BroadcastReceiver {
                 Log.i(TAG, "RINGING — cached number, wait for hangup");
             } else {
                 ed.putLong(KEY_SESSION_NUMBER_RING, ringAt);
-                Log.i(TAG, "RINGING — no EXTRA yet, will use CallLog after hangup");
+                Log.i(TAG, "RINGING — no EXTRA yet, retrying this ring");
             }
             ed.apply();
-            if (number != null && !number.trim().isEmpty()) {
+            final String initial = number;
+            final long session = ringAt;
+            final PendingResult pending = goAsync();
+            new Thread(() -> {
                 try {
-                    CallerBanner.showIfKnown(app, number.trim());
+                    String resolved = initial;
+                    if (resolved == null || resolved.trim().isEmpty()) {
+                        resolved = CallerBanner.waitForRingNumber(app, session);
+                    }
+                    if (resolved == null || resolved.trim().isEmpty()) return;
+                    String cleaned = resolved.trim();
+                    app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                        .edit()
+                        .putString(KEY_PENDING_NUMBER, cleaned)
+                        .putLong(KEY_SESSION_NUMBER_RING, session)
+                        .putString(KEY_LAST_NUMBER, cleaned)
+                        .putLong(KEY_LAST_AT, System.currentTimeMillis())
+                        .remove(KEY_CONSUMED_AT)
+                        .apply();
+                    CallerBanner.showIfKnownNow(app, cleaned);
                 } catch (Throwable bannerErr) {
                     Log.w(TAG, "Caller banner failed", bannerErr);
+                } finally {
+                    pending.finish();
                 }
-            }
+            }, "hro-caller-ring").start();
             // Do NOT upload / start FGS here — hangup path is the single sender.
             return;
         }
@@ -152,24 +169,45 @@ public class CallAlertReceiver extends BroadcastReceiver {
                 String existing = prefs.getString(KEY_PENDING_NUMBER, null);
                 boolean sameSession = prefs.getLong(KEY_SESSION_NUMBER_RING, 0L) == ringAt;
                 if ((!sameSession || existing == null || existing.isEmpty()) && ringAt > 0) {
-                    CallLogHelper.Entry early =
-                        CallLogHelper.bestIncomingForSession(app, ringAt, ringAt - 30_000L);
-                    if (early != null && early.number != null && !early.number.isEmpty()) {
-                        prefs
-                            .edit()
-                            .putString(KEY_PENDING_NUMBER, early.number)
-                            .putLong(KEY_SESSION_NUMBER_RING, ringAt)
-                            .putString(KEY_LAST_NUMBER, early.number)
-                            .putLong(KEY_LAST_AT, System.currentTimeMillis())
-                            .putLong(RecentCallPlugin.KEY_LAST_CALLLOG_DATE, early.dateMs)
-                            .apply();
-                        Log.i(TAG, "OFFHOOK — cached number from CallLog");
+                    final long session = ringAt;
+                    final PendingResult pending = goAsync();
+                    new Thread(() -> {
                         try {
-                            CallerBanner.showIfKnown(app, early.number);
+                            String number = CallLogHelper.numberForCurrentRing(app, session);
+                            if (number == null || number.isEmpty()) {
+                                CallLogHelper.Entry early =
+                                    CallLogHelper.bestIncomingForSession(app, session, session - 30_000L);
+                                if (early != null) number = early.number;
+                            }
+                            if (number == null || number.trim().isEmpty()) return;
+                            String cleaned = number.trim();
+                            app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                                .edit()
+                                .putString(KEY_PENDING_NUMBER, cleaned)
+                                .putLong(KEY_SESSION_NUMBER_RING, session)
+                                .putString(KEY_LAST_NUMBER, cleaned)
+                                .putLong(KEY_LAST_AT, System.currentTimeMillis())
+                                .apply();
+                            Log.i(TAG, "OFFHOOK — cached number from CallLog");
+                            CallerBanner.showIfKnownNow(app, cleaned);
                         } catch (Throwable bannerErr) {
                             Log.w(TAG, "Caller banner failed", bannerErr);
+                        } finally {
+                            pending.finish();
                         }
-                    }
+                    }, "hro-caller-answer").start();
+                } else if (sameSession && existing != null && !existing.isEmpty()) {
+                    final String answered = existing.trim();
+                    final PendingResult pending = goAsync();
+                    new Thread(() -> {
+                        try {
+                            CallerBanner.showIfKnownNow(app, answered);
+                        } catch (Throwable bannerErr) {
+                            Log.w(TAG, "Caller banner failed", bannerErr);
+                        } finally {
+                            pending.finish();
+                        }
+                    }, "hro-caller-answer").start();
                 }
             }
             return;
@@ -213,11 +251,46 @@ public class CallAlertReceiver extends BroadcastReceiver {
                 cached = prefs.getString(KEY_PENDING_NUMBER, null);
             }
             if (cached != null && !cached.trim().isEmpty()) {
-                try {
-                    CallerBanner.notifyMissedIfKnown(app, cached.trim());
-                } catch (Throwable bannerErr) {
-                    Log.w(TAG, "Missed local push failed", bannerErr);
-                }
+                final String missedNumber = cached.trim();
+                final PendingResult pendingMissed = goAsync();
+                new Thread(() -> {
+                    try {
+                        CallerBanner.showIfKnownNow(app, missedNumber);
+                        CallerBanner.notifyMissedNow(app, missedNumber);
+                    } catch (Throwable bannerErr) {
+                        Log.w(TAG, "Missed local push failed", bannerErr);
+                    } finally {
+                        pendingMissed.finish();
+                    }
+                }, "hro-caller-missed").start();
+            } else if (ringAt > 0) {
+                final long session = ringAt;
+                final PendingResult pending = goAsync();
+                new Thread(() -> {
+                    try {
+                        String number = CallerBanner.waitForRingNumber(app, session);
+                        if (number == null || number.trim().isEmpty()) {
+                            CallLogHelper.Entry late =
+                                CallLogHelper.bestIncomingForSession(app, session, session - 30_000L);
+                            if (late != null) number = late.number;
+                        }
+                        if (number == null || number.trim().isEmpty()) return;
+                        String cleaned = number.trim();
+                        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                            .edit()
+                            .putString(KEY_PENDING_NUMBER, cleaned)
+                            .putLong(KEY_SESSION_NUMBER_RING, session)
+                            .putString(KEY_LAST_NUMBER, cleaned)
+                            .putLong(KEY_LAST_AT, System.currentTimeMillis())
+                            .apply();
+                        CallerBanner.showIfKnownNow(app, cleaned);
+                        CallerBanner.notifyMissedNow(app, cleaned);
+                    } catch (Throwable bannerErr) {
+                        Log.w(TAG, "Missed caller card failed", bannerErr);
+                    } finally {
+                        pending.finish();
+                    }
+                }, "hro-caller-missed").start();
             }
         }
         CallAlertUploadService.startHangupPipeline(app, ringAt);

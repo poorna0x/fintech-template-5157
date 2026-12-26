@@ -11,6 +11,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.util.Log;
@@ -51,13 +53,34 @@ public final class CallerOverlay {
     }
 
     public static void show(Context context, String name, String rawNumber) {
+        showAndWait(context, name, rawNumber);
+    }
+
+    /** Draw the card and wait until it is on screen, so a killed app is not stopped mid-show. */
+    public static void showAndWait(Context context, String name, String rawNumber) {
         if (context == null) return;
         String phone = CallerDirectoryDb.phoneKey(rawNumber);
         if (phone.isEmpty()) return;
         Context app = context.getApplicationContext();
         if (!canDraw(app)) return;
         String safeName = name == null || name.trim().isEmpty() ? "Customer" : name.trim();
-        mainHandler.post(() -> showOnMain(app, safeName, phone));
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            showOnMain(app, safeName, phone);
+            return;
+        }
+        CountDownLatch done = new CountDownLatch(1);
+        mainHandler.post(() -> {
+            try {
+                showOnMain(app, safeName, phone);
+            } finally {
+                done.countDown();
+            }
+        });
+        try {
+            done.await(2, TimeUnit.SECONDS);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     public static void dismiss() {

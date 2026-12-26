@@ -5,6 +5,7 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.os.Build;
 import android.provider.CallLog;
@@ -35,6 +36,53 @@ public final class CallerBanner {
         final Context app = context.getApplicationContext();
         final String number = rawNumber.trim();
         new Thread(() -> lookupAndShow(app, number), "hro-caller-banner").start();
+    }
+
+    /** Lookup and show on this thread. Call from a background thread that holds the process. */
+    public static void showIfKnownNow(Context context, String rawNumber) {
+        if (context == null || rawNumber == null || rawNumber.trim().isEmpty()) return;
+        lookupAndShow(context.getApplicationContext(), rawNumber.trim());
+    }
+
+    /**
+     * Truecaller and some phones hide the number on the first ring.
+     * Keep checking this ring until the number appears or the call ends.
+     */
+    public static String waitForRingNumber(Context context, long ringAt) {
+        if (context == null || ringAt <= 0L) return null;
+        Context app = context.getApplicationContext();
+        long[] waits = { 0L, 350L, 500L, 700L, 900L, 1200L, 1600L };
+        for (long wait : waits) {
+            if (wait > 0L) {
+                try {
+                    Thread.sleep(wait);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                    return cachedRingNumber(app, ringAt);
+                }
+            }
+            String cached = cachedRingNumber(app, ringAt);
+            if (cached != null) return cached;
+            String fromLog = CallLogHelper.numberForCurrentRing(app, ringAt);
+            if (fromLog != null) return fromLog;
+            if (!stillInIncomingCall(app)) return CallLogHelper.numberForCurrentRing(app, ringAt);
+        }
+        String cached = cachedRingNumber(app, ringAt);
+        return cached != null ? cached : CallLogHelper.numberForCurrentRing(app, ringAt);
+    }
+
+    private static boolean stillInIncomingCall(Context app) {
+        SharedPreferences prefs = app.getSharedPreferences(CallAlertReceiver.PREFS, Context.MODE_PRIVATE);
+        return prefs.getBoolean(CallAlertReceiver.KEY_IN_CALL, false)
+            && prefs.getBoolean(CallAlertReceiver.KEY_HAD_INCOMING_RING, false);
+    }
+
+    private static String cachedRingNumber(Context app, long ringAt) {
+        SharedPreferences prefs = app.getSharedPreferences(CallAlertReceiver.PREFS, Context.MODE_PRIVATE);
+        if (prefs.getLong(CallAlertReceiver.KEY_SESSION_NUMBER_RING, 0L) != ringAt) return null;
+        String cached = prefs.getString(CallAlertReceiver.KEY_PENDING_NUMBER, null);
+        if (cached == null || cached.trim().isEmpty()) return null;
+        return cached.trim();
     }
 
     private static void lookupAndShow(Context app, String rawNumber) {
@@ -99,7 +147,7 @@ public final class CallerBanner {
 
     private static void show(Context context, CallerDirectoryDb.Match match, String rawNumber) {
         if (CallerOverlay.canDraw(context)) {
-            CallerOverlay.show(context, match.name, rawNumber);
+            CallerOverlay.showAndWait(context, match.name, rawNumber);
             return;
         }
         showTray(context, match, rawNumber);

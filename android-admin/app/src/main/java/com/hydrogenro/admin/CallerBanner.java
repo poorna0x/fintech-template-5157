@@ -5,6 +5,7 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.os.Build;
 import android.provider.CallLog;
@@ -35,6 +36,92 @@ public final class CallerBanner {
         final Context app = context.getApplicationContext();
         final String number = rawNumber.trim();
         new Thread(() -> lookupAndShow(app, number), "hro-caller-banner").start();
+    }
+
+    /** Lookup and show on this thread. Call from a background thread that holds the process. */
+    public static void showIfKnownNow(Context context, String rawNumber) {
+        if (context == null || rawNumber == null || rawNumber.trim().isEmpty()) return;
+        lookupAndShow(context.getApplicationContext(), rawNumber.trim());
+    }
+
+    /**
+     * Truecaller and some phones hide the number on the first ring.
+     * Keep checking this ring until the number appears or the call ends.
+     */
+    public static String waitForRingNumber(Context context, long ringAt) {
+        if (context == null) return null;
+        Context app = context.getApplicationContext();
+        long[] waits = { 0L, 350L, 500L, 700L, 900L, 1200L, 1600L };
+        for (long wait : waits) {
+            if (wait > 0L) {
+                try {
+                    Thread.sleep(wait);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                    return cachedRingNumber(app);
+                }
+            }
+            String cached = cachedRingNumber(app);
+            if (cached != null) return cached;
+            String fromLog = numberForRing(app, ringAt);
+            if (fromLog != null) return fromLog;
+            if (!stillRinging(app)) return numberForRing(app, ringAt);
+        }
+        String cached = cachedRingNumber(app);
+        return cached != null ? cached : numberForRing(app, ringAt);
+    }
+
+    private static boolean stillRinging(Context app) {
+        SharedPreferences prefs = app.getSharedPreferences(CallCaptureReceiver.PREFS, Context.MODE_PRIVATE);
+        return prefs.getBoolean(CallCaptureReceiver.KEY_HAD_RING, false);
+    }
+
+    private static String cachedRingNumber(Context app) {
+        SharedPreferences prefs = app.getSharedPreferences(CallCaptureReceiver.PREFS, Context.MODE_PRIVATE);
+        String cached = prefs.getString(CallCaptureReceiver.KEY_RING_NUMBER, null);
+        if (cached == null || cached.trim().isEmpty()) return null;
+        return cached.trim();
+    }
+
+    /** CallLog row that belongs to this ring, not an earlier call. */
+    public static String numberForRing(Context context, long ringAt) {
+        if (context == null || ringAt <= 0L) return null;
+        if (
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALL_LOG)
+                != PackageManager.PERMISSION_GRANTED
+        ) {
+            return null;
+        }
+        Cursor cursor = null;
+        try {
+            cursor =
+                context
+                    .getContentResolver()
+                    .query(
+                        CallLog.Calls.CONTENT_URI,
+                        new String[] { CallLog.Calls.NUMBER, CallLog.Calls.DATE },
+                        CallLog.Calls.DATE + ">=? AND " + CallLog.Calls.DATE + "<=? AND " + CallLog.Calls.TYPE + " IN (?,?,?)",
+                        new String[] {
+                            String.valueOf(ringAt - 8_000L),
+                            String.valueOf(ringAt + 20_000L),
+                            String.valueOf(CallLog.Calls.INCOMING_TYPE),
+                            String.valueOf(CallLog.Calls.MISSED_TYPE),
+                            String.valueOf(CallLog.Calls.REJECTED_TYPE),
+                        },
+                        CallLog.Calls.DATE + " DESC"
+                    );
+            if (cursor == null) return null;
+            while (cursor.moveToNext()) {
+                String number = cursor.getString(0);
+                if (number != null && !number.trim().isEmpty()) return number.trim();
+            }
+            return null;
+        } catch (Exception e) {
+            Log.w(TAG, "CallLog ring peek failed: " + e.getMessage());
+            return null;
+        } finally {
+            if (cursor != null) cursor.close();
+        }
     }
 
     private static void lookupAndShow(Context app, String rawNumber) {
@@ -72,7 +159,7 @@ public final class CallerBanner {
 
     private static void show(Context context, CallerDirectoryDb.Match match, String rawNumber) {
         if (CallerOverlay.canDraw(context)) {
-            CallerOverlay.show(context, match.name, rawNumber);
+            CallerOverlay.showAndWait(context, match.name, rawNumber);
             return;
         }
         showTray(context, match, rawNumber);
