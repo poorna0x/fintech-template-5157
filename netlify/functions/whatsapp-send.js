@@ -106,6 +106,27 @@ function persistMediaUrl(link, mediaId) {
   return null;
 }
 
+const WA_SEND_SETTINGS_COLUMNS =
+  'enabled, allow_cold_templates, allow_pdf_send, allow_freeform, allow_booking_bot, allow_inbox, allow_calling, allow_service_reminder, allow_pending_payment, allow_documents, allow_composer, allow_tech_assigned, allow_tech_unassigned, allow_job_completion_whatsapp, allow_job_assign_whatsapp';
+let waSendSettingsCache = null;
+let waSendSettingsCacheAt = 0;
+const WA_SEND_SETTINGS_TTL_MS = 20_000;
+
+async function loadWhatsAppSendSettings(db) {
+  const now = Date.now();
+  if (waSendSettingsCacheAt && now - waSendSettingsCacheAt < WA_SEND_SETTINGS_TTL_MS) {
+    return waSendSettingsCache;
+  }
+  const { data } = await db
+    .from('whatsapp_crm_settings')
+    .select(WA_SEND_SETTINGS_COLUMNS)
+    .eq('id', 1)
+    .maybeSingle();
+  waSendSettingsCache = data || null;
+  waSendSettingsCacheAt = now;
+  return waSendSettingsCache;
+}
+
 /** Inbox preview text when caption is empty. */
 function inboxBodyForOutboundMedia(caption, filename, kind) {
   const cap = String(caption || '').trim();
@@ -354,7 +375,11 @@ exports.handler = async (event) => {
   }
 
   const db = getServiceSupabase();
-  const { accessToken, phoneNumberId } = await getWhatsAppCredentials(db);
+  const settingsPromise = db ? loadWhatsAppSendSettings(db) : Promise.resolve(null);
+  const [{ accessToken, phoneNumberId }, waSettings] = await Promise.all([
+    getWhatsAppCredentials(db),
+    settingsPromise,
+  ]);
   if (!accessToken || !phoneNumberId) {
     return json(500, headers, {
       error:
@@ -364,13 +389,6 @@ exports.handler = async (event) => {
 
   // CRM settings kill-switch / feature flags (singleton row)
   if (db) {
-    const { data: waSettings } = await db
-      .from('whatsapp_crm_settings')
-      .select(
-        'enabled, allow_cold_templates, allow_pdf_send, allow_freeform, allow_booking_bot, allow_inbox, allow_calling, allow_service_reminder, allow_pending_payment, allow_documents, allow_composer, allow_tech_assigned, allow_tech_unassigned, allow_job_completion_whatsapp, allow_job_assign_whatsapp'
-      )
-      .eq('id', 1)
-      .maybeSingle();
     if (waSettings) {
       if (waSettings.enabled === false) {
         return json(403, headers, {

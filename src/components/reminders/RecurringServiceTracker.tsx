@@ -1370,7 +1370,6 @@ export function RecurringServiceTracker({
           open={waDialogOpen}
           onOpenChange={(open) => {
             setWaDialogOpen(open);
-            if (!open) setWaReminder(null);
           }}
           title="Service reminder — WhatsApp"
           customerName={waDialogCustomer.name}

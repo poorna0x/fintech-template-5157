@@ -483,13 +483,12 @@ export async function sendDocumentAcceptInvite(
         ),
       };
     }
-    const delivery = await confirmWhatsAppCloudDelivery({
+    void confirmWhatsAppCloudDelivery({
       rowId: data.waMessageId || data.messageId || null,
       phone: params.to,
+    }).then((delivery) => {
+      if (!delivery.ok) toast.error(delivery.error || 'WhatsApp delivery failed');
     });
-    if (!delivery.ok) {
-      return { ok: false, error: delivery.error };
-    }
     return {
       ok: true,
       inviteId: data.inviteId,

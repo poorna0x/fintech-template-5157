@@ -2,6 +2,7 @@
  * Admin Cloud API WhatsApp send — shared by inbox, composer, Calling, pending payments.
  * Falls back to wa.me when the 24h customer-service window is closed (or on request).
  */
+import { toast } from 'sonner';
 import { abortSignalWithTimeout, isAbortError, SEND_CANCELLED_MESSAGE, throwIfAborted } from '@/lib/abortSend';
 import { resolveSupabaseAccessTokenForApi } from '@/lib/ensureSupabaseSession';
 import { formatPhoneForWhatsApp } from '@/lib/utils';
@@ -109,7 +110,23 @@ function friendlyWhatsAppAuthError(errMsg: string): string {
   return raw || 'Send failed';
 }
 
-/** Wait for Meta delivery on PDF sends only — toast “not on WhatsApp” if undeliverable. */
+/** Meta accept is enough to finish the send UI. Delivery receipt is checked after. */
+function watchPdfDelivery(to: string, result: AdminWhatsAppSendResult): void {
+  if (!result.ok) return;
+  void confirmWhatsAppCloudDelivery({
+    rowId: result.messageId,
+    phone: to,
+  }).then((delivery) => {
+    if (delivery.ok) return;
+    markWhatsAppOutboundFailedInLocalCaches({
+      phoneE164: to,
+      messageId: result.messageId,
+      error: delivery.error,
+    });
+    toast.error(delivery.error || 'WhatsApp delivery failed');
+  });
+}
+
 async function withPdfDeliveryCheck(
   to: string,
   result: AdminWhatsAppSendResult
@@ -117,18 +134,7 @@ async function withPdfDeliveryCheck(
   if (!result.ok) {
     return { ...result, error: friendlyWhatsAppDeliveryError(result.error, to) };
   }
-  const delivery = await confirmWhatsAppCloudDelivery({
-    rowId: result.messageId,
-    phone: to,
-  });
-  if (!delivery.ok) {
-    markWhatsAppOutboundFailedInLocalCaches({
-      phoneE164: to,
-      messageId: result.messageId,
-      error: delivery.error,
-    });
-    return { ok: false, error: delivery.error };
-  }
+  watchPdfDelivery(to, result);
   return result;
 }
 

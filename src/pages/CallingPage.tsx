@@ -1646,7 +1646,6 @@ const CallingPage = ({ hideHeader = false, onBack }: CallingPageProps = {}) => {
           open={whatsappDialogOpen}
           onOpenChange={(open) => {
             setWhatsappDialogOpen(open);
-            if (!open) setSelectedCustomerForWhatsApp(null);
           }}
           title="Calling — WhatsApp"
           customerName={selectedCustomerForWhatsApp.fullName || 'Customer'}

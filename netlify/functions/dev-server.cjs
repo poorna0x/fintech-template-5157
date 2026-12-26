@@ -209,6 +209,8 @@ const server = http.createServer((req, res) => {
   } else if (req.url.startsWith('/.netlify/functions/document-share-retry')) {
     handler = loadFn('document-share-retry');
   } else if (req.url.startsWith('/.netlify/functions/whatsapp-outbound-background')) {
+    delete require.cache[require.resolve('./whatsapp-helper')];
+    delete require.cache[require.resolve('./whatsapp-outbound-run')];
     handler = loadFn('whatsapp-outbound-background');
   } else if (req.url.startsWith('/.netlify/functions/whatsapp-outbound-control')) {
     handler = loadFn('whatsapp-outbound-control');
@@ -219,6 +221,7 @@ const server = http.createServer((req, res) => {
     delete require.cache[require.resolve('./whatsapp-pay-qr-helper')];
     delete require.cache[require.resolve('./whatsapp-cold-fallback')];
     delete require.cache[require.resolve('./whatsapp-template-resolve')];
+    delete require.cache[require.resolve('./whatsapp-helper')];
     handler = loadFn('whatsapp-send');
   } else if (req.url.startsWith('/.netlify/functions/whatsapp-webhook')) {
     delete require.cache[require.resolve('./whatsapp-unsolicited-media')];

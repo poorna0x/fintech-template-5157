@@ -14,7 +14,8 @@ import {
   sendAdminWhatsAppTextWithOptionalTemplate,
 } from '@/lib/sendAdminWhatsAppApi';
 import type { WhatsAppSendSource } from '@/lib/whatsappCrmSettings';
-import type { DocumentBrand } from '@/lib/service-brands';
+import { normalizeDocumentBrand, type DocumentBrand } from '@/lib/service-brands';
+import { db } from '@/lib/supabase';
 import { supabase } from '@/lib/supabaseClient';
 import { formatPhoneForWhatsApp } from '@/lib/utils';
 import {
@@ -74,6 +75,26 @@ export async function resolveCallingBulkBrand(
   } catch {
     return 'hydrogenro';
   }
+}
+
+export async function resolveCallingBulkBrands(
+  customerIds: string[],
+  mode: CallingBulkBrandMode
+): Promise<Record<string, DocumentBrand>> {
+  const out: Record<string, DocumentBrand> = {};
+  if (mode === 'hydrogenro' || mode === 'elevenro') {
+    for (const id of customerIds) out[id] = mode;
+    return out;
+  }
+  try {
+    const { data } = await db.jobs.getLastServiceBrandByCustomerIds(customerIds);
+    for (const id of customerIds) {
+      out[id] = normalizeDocumentBrand(data?.[id]) || 'elevenro';
+    }
+  } catch {
+    for (const id of customerIds) out[id] = 'hydrogenro';
+  }
+  return out;
 }
 
 export function buildCallingBulkMessage(opts: {

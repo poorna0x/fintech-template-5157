@@ -67,12 +67,21 @@ async function readAppSecret(db, key) {
   return String(data.value).trim();
 }
 
+let whatsappCredentialsCache = null;
+let whatsappCredentialsCacheAt = 0;
+const WHATSAPP_CREDENTIALS_TTL_MS = 60_000;
+
 /**
  * Resolve Cloud API credentials.
  * Prefer app_secrets (avoids stale Netlify env tokens causing "Authentication Error").
  * Fall back to WHATSAPP_* / PHONE_NUMBER_ID / VERIFY_TOKEN env for local POC.
  */
 async function getWhatsAppCredentials(db = getServiceSupabase()) {
+  const now = Date.now();
+  if (whatsappCredentialsCache && now - whatsappCredentialsCacheAt < WHATSAPP_CREDENTIALS_TTL_MS) {
+    return whatsappCredentialsCache;
+  }
+
   const envAccessToken = (process.env.WHATSAPP_ACCESS_TOKEN || '').trim();
   const envPhoneNumberId = (process.env.PHONE_NUMBER_ID || process.env.WHATSAPP_PHONE_NUMBER_ID || '').trim();
   const envVerifyToken = (process.env.VERIFY_TOKEN || process.env.WHATSAPP_VERIFY_TOKEN || '').trim();
@@ -86,18 +95,17 @@ async function getWhatsAppCredentials(db = getServiceSupabase()) {
   let wabaId = '';
 
   if (db) {
-    const [secretToken, secretPhoneId, secretVerify, secretApp, secretWaba] = await Promise.all([
-      readAppSecret(db, SECRET_KEYS.accessToken),
-      readAppSecret(db, SECRET_KEYS.phoneNumberId),
-      readAppSecret(db, SECRET_KEYS.verifyToken),
-      readAppSecret(db, SECRET_KEYS.appSecret),
-      readAppSecret(db, SECRET_KEYS.wabaId),
-    ]);
-    accessToken = secretToken || envAccessToken;
-    phoneNumberId = secretPhoneId || envPhoneNumberId;
-    verifyToken = secretVerify || envVerifyToken;
-    appSecret = secretApp || envAppSecret;
-    wabaId = secretWaba || envWabaId;
+    const keys = Object.values(SECRET_KEYS);
+    const { data } = await db.from('app_secrets').select('key, value').in('key', keys);
+    const secrets = {};
+    for (const row of data || []) {
+      secrets[row.key] = String(row.value || '').trim();
+    }
+    accessToken = secrets[SECRET_KEYS.accessToken] || envAccessToken;
+    phoneNumberId = secrets[SECRET_KEYS.phoneNumberId] || envPhoneNumberId;
+    verifyToken = secrets[SECRET_KEYS.verifyToken] || envVerifyToken;
+    appSecret = secrets[SECRET_KEYS.appSecret] || envAppSecret;
+    wabaId = secrets[SECRET_KEYS.wabaId] || envWabaId;
   } else {
     accessToken = envAccessToken;
     phoneNumberId = envPhoneNumberId;
@@ -106,7 +114,12 @@ async function getWhatsAppCredentials(db = getServiceSupabase()) {
     wabaId = envWabaId;
   }
 
-  return { accessToken, phoneNumberId, verifyToken, appSecret, wabaId };
+  const creds = { accessToken, phoneNumberId, verifyToken, appSecret, wabaId };
+  if (accessToken && phoneNumberId) {
+    whatsappCredentialsCache = creds;
+    whatsappCredentialsCacheAt = now;
+  }
+  return creds;
 }
 
 function isWhatsAppWebhookLocalSkipAllowed() {

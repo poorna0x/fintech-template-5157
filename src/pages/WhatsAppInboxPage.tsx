@@ -2291,6 +2291,7 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
         return;
       }
 
+      setDraft('');
       const result = await sendAdminWhatsAppText({
         to: phone,
         text,
@@ -2299,10 +2300,10 @@ export default function WhatsAppInboxPage({ hideHeader, onBack, initialPhone }: 
         fallbackWaMe: false,
       });
       if (!result.ok) {
+        setDraft((current) => current || text);
         toast.error(result.error || 'Send failed');
         return;
       }
-      setDraft('');
       toast.success('Sent');
       bumpThreadAfterOutbound({
         phone,

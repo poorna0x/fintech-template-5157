@@ -114,23 +114,26 @@ export async function queueCallingWhatsAppJob(opts: {
   if (!(res.status === 202 || res.ok)) {
     return { ok: false, error: data.error || 'Could not start the WhatsApp send' };
   }
-  const job = await waitForCallingWhatsAppJob(jobId);
-  if (!job) {
-    return {
-      ok: false,
-      error: data.error || 'WhatsApp send did not start. Try again.',
-    };
-  }
   return { ok: true, jobId };
 }
 
-async function waitForCallingWhatsAppJob(jobId: string): Promise<CallingOutboundJob | null> {
-  for (let i = 0; i < 12; i++) {
+export async function watchCallingWhatsAppJob(
+  jobId: string,
+  onUpdate?: (job: CallingOutboundJob) => void
+): Promise<CallingOutboundJob | null> {
+  let seen = false;
+  for (let i = 0; i < 180; i++) {
     const job = await readCallingWhatsAppJob(jobId);
-    if (job) return job;
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    if (job) {
+      seen = true;
+      onUpdate?.(job);
+      if (callingWhatsAppJobFinished(job.status)) return job;
+    } else if (!seen && i >= 40) {
+      return null;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 400));
   }
-  return null;
+  return seen ? await readCallingWhatsAppJob(jobId) : null;
 }
 
 async function resumeCallingWhatsAppJob(jobId: string): Promise<void> {

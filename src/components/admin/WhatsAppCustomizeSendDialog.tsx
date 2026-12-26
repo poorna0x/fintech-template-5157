@@ -31,7 +31,7 @@ import {
   buildCallingOutboundItem,
   callingWhatsAppJobFinished,
   queueCallingWhatsAppJob,
-  readCallingWhatsAppJob,
+  watchCallingWhatsAppJob,
 } from '@/lib/callingWhatsAppBackground';
 import {
   buildCallingWhatsAppMessage,
@@ -276,51 +276,59 @@ export function WhatsAppCustomizeSendDialog({
         return;
       }
 
-      const queued = await queueCallingWhatsAppJob({
-        source,
-        recordCalling,
-        reminderId,
-        reminderNote,
-        items: [
-          buildCallingOutboundItem({
-            customerId,
-            customerName,
-            phone: resolved.phone,
-            message: text,
-            template,
-            brand,
-            daysSinceService: ctx.daysSinceService,
-            lastServiceDate,
-            serviceWhenLabel: whenLabel,
-          }),
-        ],
-      });
-      if (queued.ok === false) {
-        toast.error(queued.error);
-        return;
-      }
-
+      const notifySent = onSent;
+      const sentPhone = resolved.phone;
+      const sentText = text;
       onOpenChange(false);
       toast.success('WhatsApp is sending. You can close the app.');
+      setSending(false);
 
-      for (let i = 0; i < 40; i++) {
-        await sleepMs(750);
-        const job = await readCallingWhatsAppJob(queued.jobId);
-        if (!job) continue;
-        if (!callingWhatsAppJobFinished(job.status)) continue;
+      void (async () => {
+        const queued = await queueCallingWhatsAppJob({
+          source,
+          recordCalling,
+          reminderId,
+          reminderNote,
+          items: [
+            buildCallingOutboundItem({
+              customerId,
+              customerName,
+              phone: sentPhone,
+              message: sentText,
+              template,
+              brand,
+              daysSinceService: ctx.daysSinceService,
+              lastServiceDate,
+              serviceWhenLabel: whenLabel,
+            }),
+          ],
+        });
+        if (queued.ok === false) {
+          toast.error(queued.error);
+          return;
+        }
+        const job = await watchCallingWhatsAppJob(queued.jobId);
+        if (!job) {
+          toast.error('WhatsApp send did not start. Try again.');
+          return;
+        }
+        if (!callingWhatsAppJobFinished(job.status)) {
+          toast.message('WhatsApp is still sending on the server.');
+          return;
+        }
         const row = job.results[0];
         if (row?.status === 'sent') {
-          await onSent?.({
-            phone: resolved.phone,
-            message: text,
-            via: row.detail?.includes('template') ? 'api' : 'api',
+          await notifySent?.({
+            phone: sentPhone,
+            message: sentText,
+            via: 'api',
           });
           toast.success(row.detail?.includes('template') ? 'Sent via cold template' : 'Sent via WhatsApp API');
         } else {
           toast.error(row?.detail || job.error || 'WhatsApp send failed');
         }
-        return;
-      }
+      })();
+      return;
     } finally {
       setSending(false);
     }

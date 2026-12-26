@@ -26,7 +26,7 @@ import {
   buildCallingBulkMessage,
   callingBulkPhone,
   loadApprovedWhatsAppTemplateNameSet,
-  resolveCallingBulkBrand,
+  resolveCallingBulkBrands,
   sendCallingWhatsAppOne,
   sleepMs,
   type CallingBulkBrandMode,
@@ -159,6 +159,11 @@ export default function CallingBulkWhatsAppDialog({
     setPhase('running');
     const approvedNames = await loadApprovedWhatsAppTemplateNameSet();
     if (token !== runTokenRef.current) return;
+    const brands = await resolveCallingBulkBrands(
+      customers.map((customer) => customer.id),
+      brandMode
+    );
+    if (token !== runTokenRef.current) return;
 
     for (let i = startIndex; i < customers.length; i++) {
       if (token !== runTokenRef.current) return;
@@ -188,12 +193,7 @@ export default function CallingBulkWhatsAppDialog({
         continue;
       }
 
-      let brand;
-      try {
-        brand = await resolveCallingBulkBrand(customer.id, brandMode);
-      } catch {
-        brand = 'hydrogenro' as const;
-      }
+      const brand = brands[customer.id] || 'hydrogenro';
       if (token !== runTokenRef.current) return;
 
       const message = buildCallingBulkMessage({
@@ -346,15 +346,15 @@ export default function CallingBulkWhatsAppDialog({
     const queueBrandMode = brandMode;
     const queueSampleName = sampleName;
     setPhase('running');
+    toast.success('Bulk WhatsApp is sending. You can close the app.');
     const items = [];
+    const brands = await resolveCallingBulkBrands(
+      queueCustomers.map((customer) => customer.id),
+      queueBrandMode
+    );
     for (const customer of queueCustomers) {
       const sendPhone = callingBulkPhone(customer);
-      let brand;
-      try {
-        brand = await resolveCallingBulkBrand(customer.id, queueBrandMode);
-      } catch {
-        brand = 'hydrogenro' as const;
-      }
+      const brand = brands[customer.id] || 'hydrogenro';
       const message = buildCallingBulkMessage({
         customer,
         template,
@@ -389,7 +389,6 @@ export default function CallingBulkWhatsAppDialog({
     jobIdRef.current = queued.jobId;
     if (stopRef.current) void controlCallingWhatsAppJob(queued.jobId, 'stop');
     else if (pauseRef.current) void controlCallingWhatsAppJob(queued.jobId, 'pause');
-    toast.success('Bulk WhatsApp is sending. You can close the app.');
     if (token === runTokenRef.current) void watchBackgroundJob(queued.jobId, token);
   };
 
