@@ -860,6 +860,7 @@ const StorageLocationsMap: React.FC = () => {
         setPlaceItems((all || []) as BlockItem[]);
       }
       toast.success(`Added ${inv.product_name}`);
+      setItemSearch('');
     } catch (e: unknown) {
       toast.error(e instanceof Error ? e.message : 'Failed to add item');
     }

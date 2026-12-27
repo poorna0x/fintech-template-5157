@@ -555,6 +555,8 @@ const TechnicianInventoryManagement: React.FC<TechnicianInventoryManagementProps
           : item
       ));
       inventoryCache.clear('inventory_items');
+      setInventorySearchQuery('');
+      setDebouncedInventorySearchQuery('');
       // Don't call loadInventoryItems or loadTechnicianInventory here – refresh when dialog closes
     } catch (error: any) {
       console.error('Error quick assigning inventory:', error);

@@ -312,6 +312,9 @@ const InventoryManagement: React.FC<InventoryManagementProps> = ({ onBack }) => 
         }
         toast.success('Inventory item added successfully');
         setAddInventoryDialogOpen(false);
+        setSearchQuery('');
+        setDebouncedSearchQuery('');
+        setShowSuggestions(false);
       }
 
       setInventoryFormData({
@@ -417,6 +420,8 @@ const InventoryManagement: React.FC<InventoryManagementProps> = ({ onBack }) => 
       }
       return [...prev, { inventory_id: item.id, quantity: qty, product_name: item.product_name, code: item.code }];
     });
+    setBundleSearchQuery('');
+    setDebouncedBundleSearch('');
   };
 
   const handleRemoveBundleItem = (inventoryId: string) => {
