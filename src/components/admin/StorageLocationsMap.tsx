@@ -407,6 +407,7 @@ const StorageLocationsMap: React.FC = () => {
   const [boxItemsLoading, setBoxItemsLoading] = useState(false);
   const [catalog, setCatalog] = useState<InventorySlim[]>([]);
   const [itemSearch, setItemSearch] = useState('');
+  const [itemSearchFilter, setItemSearchFilter] = useState('');
   const [addQty, setAddQty] = useState('1');
 
   const [whereQuery, setWhereQuery] = useState('');
@@ -504,8 +505,8 @@ const StorageLocationsMap: React.FC = () => {
   const rootCount = useMemo(() => stacks.length, [stacks]);
 
   const filteredCatalog = useMemo(
-    () => filterInventoryByApproxSearch(catalog, itemSearch).slice(0, 40),
-    [catalog, itemSearch]
+    () => filterInventoryByApproxSearch(catalog, itemSearchFilter).slice(0, 40),
+    [catalog, itemSearchFilter]
   );
 
   const whereSuggestions = useMemo(() => {
@@ -828,6 +829,7 @@ const StorageLocationsMap: React.FC = () => {
     setActiveBox(box);
     setContentsOpen(true);
     setItemSearch('');
+    setItemSearchFilter('');
     setAddQty('1');
     setBoxItemsLoading(true);
     try {
@@ -1335,7 +1337,11 @@ const StorageLocationsMap: React.FC = () => {
                       className="pl-9"
                       placeholder="Search product…"
                       value={itemSearch}
-                      onChange={(e) => setItemSearch(e.target.value)}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        setItemSearch(value);
+                        setItemSearchFilter(value);
+                      }}
                     />
                   </div>
                   <Input

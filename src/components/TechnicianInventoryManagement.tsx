@@ -79,6 +79,7 @@ const TechnicianInventoryManagement: React.FC<TechnicianInventoryManagementProps
   const [inventorySearchOpen, setInventorySearchOpen] = useState(false);
   const [inventorySearchQuery, setInventorySearchQuery] = useState('');
   const [debouncedInventorySearchQuery, setDebouncedInventorySearchQuery] = useState('');
+  const keepInventoryFilterRef = useRef(false);
   const [topUpDialogOpen, setTopUpDialogOpen] = useState(false);
   const [assignTargetMode, setAssignTargetMode] = useState<AssignTargetMode>('individual');
   const [bulkAssigning, setBulkAssigning] = useState(false);
@@ -97,6 +98,11 @@ const TechnicianInventoryManagement: React.FC<TechnicianInventoryManagementProps
 
   useEffect(() => {
     const timer = setTimeout(() => {
+      if (keepInventoryFilterRef.current && inventorySearchQuery === '') {
+        keepInventoryFilterRef.current = false;
+        return;
+      }
+      keepInventoryFilterRef.current = false;
       setDebouncedInventorySearchQuery(inventorySearchQuery);
     }, 300);
     return () => clearTimeout(timer);
@@ -357,6 +363,7 @@ const TechnicianInventoryManagement: React.FC<TechnicianInventoryManagementProps
       quantity: '1',
     });
     setInventorySearchQuery('');
+    setDebouncedInventorySearchQuery('');
     setInventorySearchOpen(false);
     setAddDialogOpen(true);
     // Stale-while-revalidate so search isn't stuck on a 5-min localStorage catalog
@@ -555,8 +562,8 @@ const TechnicianInventoryManagement: React.FC<TechnicianInventoryManagementProps
           : item
       ));
       inventoryCache.clear('inventory_items');
+      keepInventoryFilterRef.current = true;
       setInventorySearchQuery('');
-      setDebouncedInventorySearchQuery('');
       // Don't call loadInventoryItems or loadTechnicianInventory here – refresh when dialog closes
     } catch (error: any) {
       console.error('Error quick assigning inventory:', error);
@@ -718,6 +725,7 @@ const TechnicianInventoryManagement: React.FC<TechnicianInventoryManagementProps
       setSelectedItem(null);
       setInventorySearchOpen(false);
       setInventorySearchQuery('');
+      setDebouncedInventorySearchQuery('');
       setFormData({
         technician_id: '',
         inventory_id: '',

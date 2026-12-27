@@ -68,6 +68,7 @@ const InventoryManagement: React.FC<InventoryManagementProps> = ({ onBack }) => 
   const [bundleDialogInventoryLoading, setBundleDialogInventoryLoading] = useState(false);
   const [bundleSearchQuery, setBundleSearchQuery] = useState('');
   const [debouncedBundleSearch, setDebouncedBundleSearch] = useState('');
+  const keepBundleFilterRef = useRef(false);
 
   // Cache duration: 30 seconds - reload only if data is stale
   const CACHE_DURATION = 30000;
@@ -82,9 +83,17 @@ const InventoryManagement: React.FC<InventoryManagementProps> = ({ onBack }) => 
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  // Debounce bundle dialog search
+  // Debounce bundle dialog search. After add, the input clears but the last
+  // result list stays until the user types a new query.
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedBundleSearch(bundleSearchQuery), 300);
+    const t = setTimeout(() => {
+      if (keepBundleFilterRef.current && bundleSearchQuery === '') {
+        keepBundleFilterRef.current = false;
+        return;
+      }
+      keepBundleFilterRef.current = false;
+      setDebouncedBundleSearch(bundleSearchQuery);
+    }, 300);
     return () => clearTimeout(t);
   }, [bundleSearchQuery]);
 
@@ -420,8 +429,8 @@ const InventoryManagement: React.FC<InventoryManagementProps> = ({ onBack }) => 
       }
       return [...prev, { inventory_id: item.id, quantity: qty, product_name: item.product_name, code: item.code }];
     });
+    keepBundleFilterRef.current = true;
     setBundleSearchQuery('');
-    setDebouncedBundleSearch('');
   };
 
   const handleRemoveBundleItem = (inventoryId: string) => {
