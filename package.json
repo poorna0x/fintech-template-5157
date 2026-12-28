@@ -51,6 +51,7 @@
     "@hookform/resolvers": "^3.9.0",
     "@mui/material": "^7.3.8",
     "@mui/x-date-pickers": "^8.27.2",
+    "@number-flow/react": "^0.6.2",
     "@radix-ui/react-accordion": "^1.2.0",
     "@radix-ui/react-alert-dialog": "^1.1.1",
     "@radix-ui/react-aspect-ratio": "^1.1.0",

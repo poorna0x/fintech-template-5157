@@ -1,4 +1,5 @@
 import React from 'react';
+import NumberFlow, { NumberFlowGroup } from '@number-flow/react';
 import { Card } from '@/components/ui/card';
 import { Wrench, CalendarPlus, XCircle, CheckCircle } from 'lucide-react';
 import { Job } from '@/types';
@@ -28,7 +29,17 @@ export const StatsCards: React.FC<StatsCardsProps> = ({
   allJobs = [],
   countsKnown = true,
 }) => {
-  const countText = (value: number) => (countsKnown ? value : '\u00a0');
+  const countText = (value: number) =>
+    countsKnown ? (
+      <>
+        <span className="sr-only">{value}</span>
+        <span aria-hidden="true">
+          <NumberFlow value={value} locales="en-IN" />
+        </span>
+      </>
+    ) : (
+      '\u00a0'
+    );
   const followUpGlowEnabled = useFollowUpGlowEnabled();
 
   // Helper: format date as local YYYY-MM-DD (avoid UTC/toISOString mismatch)
@@ -86,7 +97,8 @@ export const StatsCards: React.FC<StatsCardsProps> = ({
   
   const followUpGlowClass = followUpGlowEnabled ? getFollowUpGlowClass() : '';
   return (
-    <div className="grid grid-cols-2 gap-3 mb-6 sm:grid-cols-4 sm:gap-6">
+    <NumberFlowGroup>
+      <div className="grid grid-cols-2 gap-3 mb-6 sm:grid-cols-4 sm:gap-6">
       <Card 
         className={`border-2 p-3 sm:p-6 cursor-pointer transition-all hover:shadow-md select-none touch-manipulation [-webkit-tap-highlight-color:transparent] ${
           statusFilter === 'ONGOING' 
@@ -208,7 +220,8 @@ export const StatsCards: React.FC<StatsCardsProps> = ({
             Successfully completed jobs
           </p>
       </Card>
-    </div>
+      </div>
+    </NumberFlowGroup>
   );
 };
 
