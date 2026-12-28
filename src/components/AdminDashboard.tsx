@@ -1441,6 +1441,7 @@ const AdminDashboard = () => {
       completed: 0,
     }
   );
+  const [statsCountFlipKey, setStatsCountFlipKey] = useState(0);
 
   useEffect(() => {
     if (!jobCountsKnown && !amcColorsReady && !priorServiceReady && !followUpGlowReady) return;
@@ -5576,6 +5577,7 @@ const AdminDashboard = () => {
 
   const handleManualRefresh = useCallback(async () => {
     hapticTap();
+    setStatsCountFlipKey((key) => key + 1);
     await invalidateAdminDashboardCaches();
     jobsListCacheRef.current.clear();
     clearModuleJobsListCache();
@@ -7114,6 +7116,7 @@ const AdminDashboard = () => {
           }}
           jobCounts={jobCounts}
           countsKnown={jobCountsKnown}
+          countFlipKey={statsCountFlipKey}
           pendingJobs={pendingJobs}
           inProgressJobs={inProgressJobs}
           allJobs={allFollowUpJobs}
