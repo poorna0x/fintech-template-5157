@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { NumberFlowGroup } from '@number-flow/react';
+import { FlipNumber } from '@/components/admin/FlipNumber';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -2238,6 +2240,7 @@ const Analytics = () => {
       ) : (
       <>
       {/* Key Metrics */}
+      <NumberFlowGroup>
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <Card>
           <CardHeader className="pb-3">
@@ -2247,7 +2250,9 @@ const Analytics = () => {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-gray-900">{analytics.totalJobs}</div>
+            <div className="text-2xl font-bold text-gray-900">
+              <FlipNumber value={analytics.totalJobs} />
+            </div>
             <div className="text-xs text-gray-500 mt-1">completed in period</div>
           </CardContent>
         </Card>
@@ -2260,7 +2265,9 @@ const Analytics = () => {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-green-600">{analytics.completedJobs}</div>
+            <div className="text-2xl font-bold text-green-600">
+              <FlipNumber value={analytics.completedJobs} />
+            </div>
             <div className="text-xs text-gray-500 mt-1">
               {analytics.completionRate.toFixed(1)}% completion rate
             </div>
@@ -2275,7 +2282,9 @@ const Analytics = () => {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-red-600">{analytics.deniedJobs}</div>
+            <div className="text-2xl font-bold text-red-600">
+              <FlipNumber value={analytics.deniedJobs} />
+            </div>
             <div className="text-xs text-gray-500 mt-1">
               {analytics.denialRate.toFixed(1)}% denial rate
             </div>
@@ -2290,10 +2299,13 @@ const Analytics = () => {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-gray-900">₹ {formatCurrency(analytics.totalBilling)}</div>
+            <div className="text-2xl font-bold text-gray-900">
+              <FlipNumber value={analytics.totalBilling} currency />
+            </div>
           </CardContent>
         </Card>
       </div>
+      </NumberFlowGroup>
 
       {/* Technician Performance */}
       <Card>
@@ -3165,19 +3177,19 @@ const Analytics = () => {
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                   <div className="rounded-lg border border-gray-200 p-3">
                     <div className="text-xs text-gray-500">Active customers</div>
-                    <div className="text-2xl font-bold text-black">{rv.activeCustomers}</div>
+                    <div className="text-2xl font-bold text-black"><FlipNumber value={rv.activeCustomers} /></div>
                   </div>
                   <div className="rounded-lg border border-blue-200 bg-blue-50 p-3">
                     <div className="text-xs text-blue-700">New customers</div>
-                    <div className="text-2xl font-bold text-blue-700">{rv.newCustomers}</div>
+                    <div className="text-2xl font-bold text-blue-700"><FlipNumber value={rv.newCustomers} /></div>
                   </div>
                   <div className="rounded-lg border border-green-200 bg-green-50 p-3">
                     <div className="text-xs text-green-700">Returning customers</div>
-                    <div className="text-2xl font-bold text-green-700">{rv.repeatCustomers}</div>
+                    <div className="text-2xl font-bold text-green-700"><FlipNumber value={rv.repeatCustomers} /></div>
                   </div>
                   <div className="rounded-lg border border-gray-200 p-3">
                     <div className="text-xs text-gray-500">Repeat rate</div>
-                    <div className="text-2xl font-bold text-black">{rv.repeatRate.toFixed(1)}%</div>
+                    <div className="text-2xl font-bold text-black"><FlipNumber value={Number(rv.repeatRate.toFixed(1))} suffix="%" /></div>
                   </div>
                 </div>
 
@@ -3266,7 +3278,7 @@ const Analytics = () => {
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className="text-2xl font-bold text-black">{analytics.softenerData.totalJobs}</div>
+                  <div className="text-2xl font-bold text-black"><FlipNumber value={analytics.softenerData.totalJobs} /></div>
                 </CardContent>
               </Card>
               
@@ -3278,7 +3290,7 @@ const Analytics = () => {
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className="text-2xl font-bold text-black">{analytics.softenerData.completedJobs}</div>
+                  <div className="text-2xl font-bold text-black"><FlipNumber value={analytics.softenerData.completedJobs} /></div>
                   <div className="text-xs text-gray-500 mt-1">
                     {analytics.softenerData.completionRate.toFixed(1)}% completion rate
                   </div>
@@ -3293,7 +3305,7 @@ const Analytics = () => {
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className="text-2xl font-bold text-black">₹ {formatCurrency(analytics.softenerData.totalBilling)}</div>
+                  <div className="text-2xl font-bold text-black"><FlipNumber value={analytics.softenerData.totalBilling} currency /></div>
                 </CardContent>
               </Card>
               
@@ -3305,7 +3317,7 @@ const Analytics = () => {
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className="text-2xl font-bold text-black">{analytics.softenerData.deniedJobs}</div>
+                  <div className="text-2xl font-bold text-black"><FlipNumber value={analytics.softenerData.deniedJobs} /></div>
                 </CardContent>
               </Card>
             </div>
@@ -3493,7 +3505,7 @@ const Analytics = () => {
                 <div className="bg-green-50 rounded-lg p-3 sm:p-4 border border-green-200 min-w-0">
                   <div className="text-xs sm:text-sm font-medium text-gray-600 mb-0.5 sm:mb-1">Total Revenue</div>
                   <div className="text-xl sm:text-2xl md:text-3xl font-bold text-green-600 break-all">
-                    ₹ {formatCurrency(analytics.totalBilling || 0)}
+                    <FlipNumber value={analytics.totalBilling || 0} currency />
                   </div>
                   <div className="text-xs text-gray-500 mt-0.5 sm:mt-1">
                     From {analytics.completedJobs || 0} completed jobs
@@ -3503,7 +3515,7 @@ const Analytics = () => {
                 <div className="bg-orange-50 rounded-lg p-3 sm:p-4 border border-orange-200 min-w-0">
                   <div className="text-xs sm:text-sm font-medium text-gray-600 mb-0.5 sm:mb-1">Total Lead Costs</div>
                   <div className="text-xl sm:text-2xl md:text-3xl font-bold text-orange-600 break-all">
-                    ₹ {formatCurrency(analytics.totalLeadCosts || 0)}
+                    <FlipNumber value={analytics.totalLeadCosts || 0} currency />
                   </div>
                   <div className="text-xs text-gray-500 mt-0.5 sm:mt-1">
                     Cost of acquiring leads
@@ -3555,7 +3567,7 @@ const Analytics = () => {
                             Total (technician + salary + business):
                           </span>
                           <span className="text-lg sm:text-2xl font-bold text-red-600 shrink-0 tabular-nums">
-                            ₹ {formatCurrency(coreExpensesTotal)}
+                            <FlipNumber value={coreExpensesTotal} currency />
                           </span>
                         </div>
                       </div>
@@ -3634,16 +3646,18 @@ const Analytics = () => {
                     <div className="flex justify-between items-center gap-2 min-w-0">
                       <span className="text-sm sm:text-base font-semibold text-gray-700">Total costs (all above):</span>
                       <span className="text-lg sm:text-2xl font-bold text-slate-900 shrink-0 tabular-nums">
-                        ₹{' '}
-                        {formatCurrency(
-                          (analytics.totalLeadCosts || 0) +
+                        <FlipNumber
+                          currency
+                          value={
+                            (analytics.totalLeadCosts || 0) +
                             (analytics.totalSparePartsCost || 0) +
                             (analytics.totalJobCostBusinessExpenses || 0) +
                             (analytics.totalTechnicianExpenses || 0) +
                             Math.max(0, analytics.totalSalaryDeductions ?? 0) +
                             (analytics.totalOtherBusinessExpenses || 0) +
                             (analytics.totalOtherBusinessLedgerExpenses || 0)
-                        )}
+                          }
+                        />
                       </span>
                     </div>
                   </div>
@@ -3682,7 +3696,7 @@ const Analytics = () => {
                                     profitBefore >= 0 ? 'text-green-700' : 'text-red-600'
                                   }`}
                                 >
-                                  ₹ {formatCurrency(profitBefore)}
+                                  <FlipNumber value={profitBefore} currency />
                                 </span>
                                 {marginPctBefore != null && (
                                   <span
@@ -3703,7 +3717,7 @@ const Analytics = () => {
                                       profitAfter >= 0 ? 'text-green-700' : 'text-red-600'
                                     }`}
                                   >
-                                    ₹ {formatCurrency(profitAfter)}
+                                    <FlipNumber value={profitAfter} currency />
                                   </span>
                                   {marginPctAfter != null && (
                                     <span

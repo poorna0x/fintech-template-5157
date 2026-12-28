@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { NumberFlowGroup } from '@number-flow/react';
+import { FlipNumber } from '@/components/admin/FlipNumber';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Input } from '@/components/ui/input';
@@ -387,6 +389,7 @@ const BillingStats = () => {
       </div>
 
       {/* Summary Cards */}
+      <NumberFlowGroup>
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <Card>
           <CardHeader className="pb-3">
@@ -396,7 +399,9 @@ const BillingStats = () => {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-purple-600">₹ {formatCurrency(totalBilling)}</div>
+            <div className="text-2xl font-bold text-purple-600">
+              <FlipNumber value={totalBilling} currency />
+            </div>
           </CardContent>
         </Card>
         <Card>
@@ -407,7 +412,9 @@ const BillingStats = () => {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-green-600">₹ {formatCurrency(totalCash)}</div>
+            <div className="text-2xl font-bold text-green-600">
+              <FlipNumber value={totalCash} currency />
+            </div>
           </CardContent>
         </Card>
         <Card>
@@ -418,7 +425,9 @@ const BillingStats = () => {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-blue-600">₹ {formatCurrency(totalQR)}</div>
+            <div className="text-2xl font-bold text-blue-600">
+              <FlipNumber value={totalQR} currency />
+            </div>
           </CardContent>
         </Card>
         <Card>
@@ -429,10 +438,13 @@ const BillingStats = () => {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-gray-900">{totalJobs}</div>
+            <div className="text-2xl font-bold text-gray-900">
+              <FlipNumber value={totalJobs} />
+            </div>
           </CardContent>
         </Card>
       </div>
+      </NumberFlowGroup>
 
 
       {/* Technician Billing */}
