@@ -5,6 +5,7 @@ type FlipNumberOptions = {
   ready?: boolean;
   introFromZero?: boolean;
   replayKey?: number | string;
+  animated?: boolean;
 };
 
 export function useFlipNumberValue(
@@ -62,6 +63,7 @@ export function FlipNumber({
   ready = true,
   introFromZero = true,
   replayKey = 0,
+  animated = true,
 }: FlipNumberProps) {
   const shown = useFlipNumberValue(value, { ready, introFromZero, replayKey });
   const digits = fractionDigits ?? (currency ? 2 : undefined);
@@ -76,6 +78,7 @@ export function FlipNumber({
         {currency ? '₹\u00a0' : null}
         <NumberFlow
           value={digits === 0 ? Math.round(shown) : shown}
+          animated={animated}
           locales="en-IN"
           format={
             currency || digits != null

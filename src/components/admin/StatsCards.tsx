@@ -47,6 +47,7 @@ export const StatsCards: React.FC<StatsCardsProps> = ({
   const [shownCounts, setShownCounts] = useState(() =>
     playIntro || !countsKnown ? ZERO_COUNTS : jobCounts
   );
+  const [countsAnimated, setCountsAnimated] = useState(!playIntro);
   const introPendingRef = useRef(playIntro);
   const jobCountsRef = useRef(jobCounts);
   jobCountsRef.current = jobCounts;
@@ -55,22 +56,28 @@ export const StatsCards: React.FC<StatsCardsProps> = ({
     const shouldIntro = shouldPlayAdminHomeCountFlip();
     if (!shouldIntro) {
       introPendingRef.current = false;
+      setCountsAnimated(true);
       if (countsKnown) setShownCounts(jobCountsRef.current);
       return;
     }
 
     introPendingRef.current = true;
+    setCountsAnimated(false);
     setShownCounts(ZERO_COUNTS);
     if (!countsKnown) return;
 
-    const timer = window.setTimeout(() => {
+    const snapTimer = window.setTimeout(() => {
+      setCountsAnimated(true);
+    }, 80);
+    const playTimer = window.setTimeout(() => {
       introPendingRef.current = false;
       setShownCounts(jobCountsRef.current);
       markAdminHomeCountFlipPlayed();
-    }, 40);
+    }, 140);
 
     return () => {
-      window.clearTimeout(timer);
+      window.clearTimeout(snapTimer);
+      window.clearTimeout(playTimer);
     };
   }, [countsKnown, countFlipKey]);
 
@@ -80,7 +87,12 @@ export const StatsCards: React.FC<StatsCardsProps> = ({
   }, [countsKnown, jobCounts]);
 
   const countText = (shown: number) => (
-    <FlipNumber value={shown} ready={countsKnown} introFromZero={false} />
+    <FlipNumber
+      value={shown}
+      ready={countsKnown}
+      introFromZero={false}
+      animated={countsAnimated}
+    />
   );
   const followUpGlowEnabled = useFollowUpGlowEnabled();
 
