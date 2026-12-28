@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { NumberFlowGroup } from '@number-flow/react';
 import { FlipNumber } from '@/components/admin/FlipNumber';
 import { Card } from '@/components/ui/card';
 import { Wrench, CalendarPlus, XCircle, CheckCircle } from 'lucide-react';
@@ -36,18 +35,19 @@ export const StatsCards: React.FC<StatsCardsProps> = ({
   countsKnown = true,
   countFlipKey = 0,
 }) => {
-  const [introFromZero, setIntroFromZero] = useState(() => shouldPlayAdminHomeCountFlip());
+  const [introPlaying, setIntroPlaying] = useState(() => shouldPlayAdminHomeCountFlip());
+  const introFromZero = introPlaying || shouldPlayAdminHomeCountFlip();
 
   useEffect(() => {
-    if (!countFlipKey) return;
-    setIntroFromZero(true);
+    if (shouldPlayAdminHomeCountFlip()) setIntroPlaying(true);
   }, [countFlipKey]);
 
   useEffect(() => {
     if (!countsKnown || !introFromZero) return;
+    markAdminHomeCountFlipPlayed();
     const timer = window.setTimeout(() => {
-      markAdminHomeCountFlipPlayed();
-    }, 160);
+      setIntroPlaying(false);
+    }, 700);
     return () => window.clearTimeout(timer);
   }, [countsKnown, countFlipKey, introFromZero]);
 
@@ -57,6 +57,7 @@ export const StatsCards: React.FC<StatsCardsProps> = ({
       ready={countsKnown}
       introFromZero={introFromZero}
       replayKey={countFlipKey}
+      animated={introFromZero}
     />
   );
   const followUpGlowEnabled = useFollowUpGlowEnabled();
@@ -116,8 +117,7 @@ export const StatsCards: React.FC<StatsCardsProps> = ({
   
   const followUpGlowClass = followUpGlowEnabled ? getFollowUpGlowClass() : '';
   return (
-    <NumberFlowGroup>
-      <div className="grid grid-cols-2 gap-3 mb-6 sm:grid-cols-4 sm:gap-6">
+    <div className="grid grid-cols-2 gap-3 mb-6 sm:grid-cols-4 sm:gap-6">
       <Card 
         className={`border-2 p-3 sm:p-6 cursor-pointer transition-all hover:shadow-md select-none touch-manipulation [-webkit-tap-highlight-color:transparent] ${
           statusFilter === 'ONGOING' 
@@ -239,8 +239,7 @@ export const StatsCards: React.FC<StatsCardsProps> = ({
             Successfully completed jobs
           </p>
       </Card>
-      </div>
-    </NumberFlowGroup>
+    </div>
   );
 };
 
