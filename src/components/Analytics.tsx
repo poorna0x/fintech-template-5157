@@ -2300,7 +2300,7 @@ const Analytics = () => {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-gray-900">
-              <FlipNumber value={analytics.totalBilling} currency />
+              <FlipNumber value={analytics.totalBilling} currency fractionDigits={0} />
             </div>
           </CardContent>
         </Card>
@@ -3305,7 +3305,7 @@ const Analytics = () => {
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className="text-2xl font-bold text-black"><FlipNumber value={analytics.softenerData.totalBilling} currency /></div>
+                  <div className="text-2xl font-bold text-black"><FlipNumber value={analytics.softenerData.totalBilling} currency fractionDigits={0} /></div>
                 </CardContent>
               </Card>
               
@@ -3505,7 +3505,7 @@ const Analytics = () => {
                 <div className="bg-green-50 rounded-lg p-3 sm:p-4 border border-green-200 min-w-0">
                   <div className="text-xs sm:text-sm font-medium text-gray-600 mb-0.5 sm:mb-1">Total Revenue</div>
                   <div className="text-xl sm:text-2xl md:text-3xl font-bold text-green-600 break-all">
-                    <FlipNumber value={analytics.totalBilling || 0} currency />
+                    <FlipNumber value={analytics.totalBilling || 0} currency fractionDigits={0} />
                   </div>
                   <div className="text-xs text-gray-500 mt-0.5 sm:mt-1">
                     From {analytics.completedJobs || 0} completed jobs
@@ -3515,7 +3515,7 @@ const Analytics = () => {
                 <div className="bg-orange-50 rounded-lg p-3 sm:p-4 border border-orange-200 min-w-0">
                   <div className="text-xs sm:text-sm font-medium text-gray-600 mb-0.5 sm:mb-1">Total Lead Costs</div>
                   <div className="text-xl sm:text-2xl md:text-3xl font-bold text-orange-600 break-all">
-                    <FlipNumber value={analytics.totalLeadCosts || 0} currency />
+                    <FlipNumber value={analytics.totalLeadCosts || 0} currency fractionDigits={0} />
                   </div>
                   <div className="text-xs text-gray-500 mt-0.5 sm:mt-1">
                     Cost of acquiring leads
@@ -3567,7 +3567,7 @@ const Analytics = () => {
                             Total (technician + salary + business):
                           </span>
                           <span className="text-lg sm:text-2xl font-bold text-red-600 shrink-0 tabular-nums">
-                            <FlipNumber value={coreExpensesTotal} currency />
+                            <FlipNumber value={coreExpensesTotal} currency fractionDigits={0} />
                           </span>
                         </div>
                       </div>
@@ -3648,6 +3648,7 @@ const Analytics = () => {
                       <span className="text-lg sm:text-2xl font-bold text-slate-900 shrink-0 tabular-nums">
                         <FlipNumber
                           currency
+                          fractionDigits={0}
                           value={
                             (analytics.totalLeadCosts || 0) +
                             (analytics.totalSparePartsCost || 0) +
@@ -3696,7 +3697,7 @@ const Analytics = () => {
                                     profitBefore >= 0 ? 'text-green-700' : 'text-red-600'
                                   }`}
                                 >
-                                  <FlipNumber value={profitBefore} currency />
+                                  <FlipNumber value={profitBefore} currency fractionDigits={0} />
                                 </span>
                                 {marginPctBefore != null && (
                                   <span
@@ -3717,7 +3718,7 @@ const Analytics = () => {
                                       profitAfter >= 0 ? 'text-green-700' : 'text-red-600'
                                     }`}
                                   >
-                                    <FlipNumber value={profitAfter} currency />
+                                    <FlipNumber value={profitAfter} currency fractionDigits={0} />
                                   </span>
                                   {marginPctAfter != null && (
                                     <span
