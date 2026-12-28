@@ -48,6 +48,7 @@ export function useFlipNumberValue(
 type FlipNumberProps = FlipNumberOptions & {
   value: number;
   currency?: boolean;
+  fractionDigits?: number;
   suffix?: string;
   className?: string;
 };
@@ -55,6 +56,7 @@ type FlipNumberProps = FlipNumberOptions & {
 export function FlipNumber({
   value,
   currency = false,
+  fractionDigits,
   suffix,
   className,
   ready = true,
@@ -62,7 +64,10 @@ export function FlipNumber({
   replayKey = 0,
 }: FlipNumberProps) {
   const shown = useFlipNumberValue(value, { ready, introFromZero, replayKey });
-  const label = `${currency ? '₹ ' : ''}${value}${suffix ?? ''}`;
+  const digits = fractionDigits ?? (currency ? 2 : undefined);
+  const label = `${currency ? '₹ ' : ''}${
+    digits === 0 ? Math.round(value) : value
+  }${suffix ?? ''}`;
 
   return (
     <>
@@ -70,13 +75,13 @@ export function FlipNumber({
       <span aria-hidden="true" className={className}>
         {currency ? '₹\u00a0' : null}
         <NumberFlow
-          value={shown}
+          value={digits === 0 ? Math.round(shown) : shown}
           locales="en-IN"
           format={
-            currency
+            currency || digits != null
               ? {
-                  minimumFractionDigits: 0,
-                  maximumFractionDigits: 2,
+                  minimumFractionDigits: digits ?? 0,
+                  maximumFractionDigits: digits ?? 2,
                 }
               : undefined
           }

@@ -400,7 +400,7 @@ const BillingStats = () => {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-purple-600">
-              <FlipNumber value={totalBilling} currency />
+              <FlipNumber value={totalBilling} currency fractionDigits={0} />
             </div>
           </CardContent>
         </Card>
@@ -413,7 +413,7 @@ const BillingStats = () => {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-green-600">
-              <FlipNumber value={totalCash} currency />
+              <FlipNumber value={totalCash} currency fractionDigits={0} />
             </div>
           </CardContent>
         </Card>
@@ -426,7 +426,7 @@ const BillingStats = () => {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-blue-600">
-              <FlipNumber value={totalQR} currency />
+              <FlipNumber value={totalQR} currency fractionDigits={0} />
             </div>
           </CardContent>
         </Card>
