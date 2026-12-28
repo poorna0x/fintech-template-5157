@@ -1,9 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import NumberFlow, { NumberFlowGroup } from '@number-flow/react';
+import { NumberFlowGroup } from '@number-flow/react';
+import { FlipNumber } from '@/components/admin/FlipNumber';
 import { Card } from '@/components/ui/card';
 import { Wrench, CalendarPlus, XCircle, CheckCircle } from 'lucide-react';
 import { Job } from '@/types';
 import { useFollowUpGlowEnabled } from '@/hooks/useFollowUpGlowEnabled';
+import {
+  markAdminHomeCountFlipPlayed,
+  shouldPlayAdminHomeCountFlip,
+} from '@/lib/adminHomeCountFlip';
 
 const ZERO_COUNTS = {
   ongoing: 0,
@@ -38,27 +43,34 @@ export const StatsCards: React.FC<StatsCardsProps> = ({
   countsKnown = true,
   countFlipKey = 0,
 }) => {
-  const [shownCounts, setShownCounts] = useState(ZERO_COUNTS);
-  const introPendingRef = useRef(true);
+  const playIntro = shouldPlayAdminHomeCountFlip();
+  const [shownCounts, setShownCounts] = useState(() =>
+    playIntro || !countsKnown ? ZERO_COUNTS : jobCounts
+  );
+  const introPendingRef = useRef(playIntro);
   const jobCountsRef = useRef(jobCounts);
   jobCountsRef.current = jobCounts;
 
   useEffect(() => {
+    const shouldIntro = shouldPlayAdminHomeCountFlip();
+    if (!shouldIntro) {
+      introPendingRef.current = false;
+      if (countsKnown) setShownCounts(jobCountsRef.current);
+      return;
+    }
+
     introPendingRef.current = true;
     setShownCounts(ZERO_COUNTS);
     if (!countsKnown) return;
 
-    let innerFrame = 0;
-    const outerFrame = requestAnimationFrame(() => {
-      innerFrame = requestAnimationFrame(() => {
-        introPendingRef.current = false;
-        setShownCounts(jobCountsRef.current);
-      });
-    });
+    const timer = window.setTimeout(() => {
+      introPendingRef.current = false;
+      setShownCounts(jobCountsRef.current);
+      markAdminHomeCountFlipPlayed();
+    }, 40);
 
     return () => {
-      cancelAnimationFrame(outerFrame);
-      cancelAnimationFrame(innerFrame);
+      window.clearTimeout(timer);
     };
   }, [countsKnown, countFlipKey]);
 
@@ -67,13 +79,8 @@ export const StatsCards: React.FC<StatsCardsProps> = ({
     setShownCounts(jobCounts);
   }, [countsKnown, jobCounts]);
 
-  const countText = (shown: number, actual: number) => (
-    <>
-      <span className="sr-only">{countsKnown ? actual : '\u00a0'}</span>
-      <span aria-hidden="true">
-        <NumberFlow value={shown} locales="en-IN" />
-      </span>
-    </>
+  const countText = (shown: number) => (
+    <FlipNumber value={shown} ready={countsKnown} introFromZero={false} />
   );
   const followUpGlowEnabled = useFollowUpGlowEnabled();
 
@@ -154,7 +161,7 @@ export const StatsCards: React.FC<StatsCardsProps> = ({
           <Wrench className={`h-5 w-5 sm:h-4 sm:w-4 ${statusFilter === 'ONGOING' ? 'text-blue-600' : 'text-blue-600'}`} />
           <div className="text-right">
             <div className={`text-lg font-bold sm:text-2xl ${statusFilter === 'ONGOING' ? 'text-blue-900' : 'text-gray-900'}`}>
-              {countText(shownCounts.ongoing, jobCounts.ongoing)}
+              {countText(shownCounts.ongoing)}
             </div>
             <p className="text-xs text-gray-500">Ongoing</p>
           </div>
@@ -186,7 +193,7 @@ export const StatsCards: React.FC<StatsCardsProps> = ({
           <CalendarPlus className={`h-5 w-5 sm:h-4 sm:w-4 ${statusFilter === 'RESCHEDULED' ? 'text-indigo-600' : 'text-indigo-600'}`} />
           <div className="text-right">
             <div className={`text-lg font-bold sm:text-2xl ${statusFilter === 'RESCHEDULED' ? 'text-indigo-900' : 'text-gray-900'}`}>
-              {countText(shownCounts.followup, jobCounts.followup)}
+              {countText(shownCounts.followup)}
             </div>
             <p className="text-xs text-gray-500">Followup</p>
           </div>
@@ -216,7 +223,7 @@ export const StatsCards: React.FC<StatsCardsProps> = ({
           <XCircle className={`h-5 w-5 sm:h-4 sm:w-4 ${statusFilter === 'CANCELLED' ? 'text-red-600' : 'text-red-600'}`} />
           <div className="text-right">
             <div className={`text-lg font-bold sm:text-2xl ${statusFilter === 'CANCELLED' ? 'text-red-900' : 'text-gray-900'}`}>
-              {countText(shownCounts.denied, jobCounts.denied)}
+              {countText(shownCounts.denied)}
             </div>
             <p className="text-xs text-gray-500">Denied</p>
           </div>
@@ -246,7 +253,7 @@ export const StatsCards: React.FC<StatsCardsProps> = ({
           <CheckCircle className={`h-5 w-5 sm:h-4 sm:w-4 ${statusFilter === 'COMPLETED' ? 'text-green-600' : 'text-green-600'}`} />
           <div className="text-right">
             <div className={`text-lg font-bold sm:text-2xl ${statusFilter === 'COMPLETED' ? 'text-green-900' : 'text-gray-900'}`}>
-              {countText(shownCounts.completed, jobCounts.completed)}
+              {countText(shownCounts.completed)}
             </div>
             <p className="text-xs text-gray-500">Completed</p>
           </div>

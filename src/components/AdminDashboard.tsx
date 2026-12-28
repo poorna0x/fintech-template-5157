@@ -16,6 +16,7 @@ import {
   fetchLiveBookingBannerEnabled,
   readLiveBookingBannerEnabledCached,
 } from '@/lib/liveBookingBannerSettings';
+import { bumpAdminHomeCountFlip } from '@/lib/adminHomeCountFlip';
 import { fetchAddCustomerUniversalResumeEnabled } from '@/lib/addCustomerUniversalResumeSettings';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -5577,6 +5578,7 @@ const AdminDashboard = () => {
 
   const handleManualRefresh = useCallback(async () => {
     hapticTap();
+    bumpAdminHomeCountFlip();
     setStatsCountFlipKey((key) => key + 1);
     await invalidateAdminDashboardCaches();
     jobsListCacheRef.current.clear();
