@@ -79,7 +79,11 @@ const JobPartsUsedDialog: React.FC<JobPartsUsedDialogProps> = ({
   const [addBundleDialogOpen, setAddBundleDialogOpen] = useState(false);
   const [bundles, setBundles] = useState<{ id: string; name: string; description: string | null }[]>([]);
   const [inventorySearchQuery, setInventorySearchQuery] = useState('');
+  /** Filter that drives the result list. After add, the input clears but this stays until a new query. */
+  const [inventorySearchFilter, setInventorySearchFilter] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const inventorySearchQueryRef = useRef('');
+  inventorySearchQueryRef.current = inventorySearchQuery;
   /** True while the Add Part picker is open, including the frame before React re-renders. */
   const addPartOpenRef = useRef(false);
   const [loading, setLoading] = useState(true);
@@ -104,6 +108,18 @@ const JobPartsUsedDialog: React.FC<JobPartsUsedDialogProps> = ({
     setCustomName('');
     setCustomQty('1');
     setCustomPrice('');
+  }, []);
+
+  const applyInventorySearchQuery = useCallback((value: string) => {
+    inventorySearchQueryRef.current = value;
+    setInventorySearchQuery(value);
+    setInventorySearchFilter(value);
+  }, []);
+
+  const clearInventorySearchInputKeepResults = useCallback(() => {
+    inventorySearchQueryRef.current = '';
+    setInventorySearchQuery('');
+    searchInputRef.current?.focus();
   }, []);
 
   const recalcTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -196,7 +212,9 @@ const JobPartsUsedDialog: React.FC<JobPartsUsedDialogProps> = ({
       setHasLoadedParts(false);
       setMainInventoryItems([]);
       setMainInventoryLoaded(false);
+      inventorySearchQueryRef.current = '';
       setInventorySearchQuery('');
+      setInventorySearchFilter('');
       setAddPartDialogOpen(false);
       addPartOpenRef.current = false;
       setAddBundleDialogOpen(false);
@@ -291,18 +309,18 @@ const JobPartsUsedDialog: React.FC<JobPartsUsedDialogProps> = ({
 
       if (!addPartOpenRef.current) {
         addPartOpenRef.current = true;
-        setInventorySearchQuery(event.key);
+        applyInventorySearchQuery(event.key);
         setAddPartDialogOpen(true);
         return;
       }
 
-      setInventorySearchQuery((current) => current + event.key);
+      applyInventorySearchQuery(inventorySearchQueryRef.current + event.key);
       searchInputRef.current?.focus();
     };
 
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [open, addBundleDialogOpen]);
+  }, [open, addBundleDialogOpen, applyInventorySearchQuery]);
 
   // Memoize inventory lookup map for O(1) access
   const inventoryMap = useMemo(() => {
@@ -376,7 +394,7 @@ const JobPartsUsedDialog: React.FC<JobPartsUsedDialogProps> = ({
       }
     }
 
-    const q = inventorySearchQuery.trim();
+    const q = inventorySearchFilter.trim();
     let filtered = rows;
     if (q) {
       const scored = rows
@@ -399,7 +417,7 @@ const JobPartsUsedDialog: React.FC<JobPartsUsedDialogProps> = ({
     }
 
     return filtered;
-  }, [technicianInventory, mainInventoryItems, inventorySearchQuery, inventoryMap]);
+  }, [technicianInventory, mainInventoryItems, inventorySearchFilter, inventoryMap]);
 
   // Deduct from main inventory (warehouse). Returns error message if insufficient.
   // If existingMainItem is provided (e.g. from a prior getById for price), skip the fetch to avoid double getById.
@@ -557,7 +575,7 @@ const JobPartsUsedDialog: React.FC<JobPartsUsedDialogProps> = ({
   // Handle add part - opens dialog with search
   const handleAddPart = () => {
     addPartOpenRef.current = true;
-    setInventorySearchQuery('');
+    applyInventorySearchQuery('');
     setAddPartDialogOpen(true);
   };
 
@@ -587,7 +605,7 @@ const JobPartsUsedDialog: React.FC<JobPartsUsedDialogProps> = ({
       const nextParts = newPart ? ([newPart as JobPartUsed, ...partsUsed] as JobPartUsed[]) : partsUsed;
       if (newPart) setPartsUsed(nextParts);
       resetCustomForm();
-      setInventorySearchQuery('');
+      clearInventorySearchInputKeepResults();
       scheduleRecalcJobPartsCost(job.id, nextParts);
       toast.success('Custom item added.');
     } catch (e: any) {
@@ -878,6 +896,7 @@ const JobPartsUsedDialog: React.FC<JobPartsUsedDialogProps> = ({
         }
 
         toast.success('Part added (1 qty) from main inventory.');
+        clearInventorySearchInputKeepResults();
         return;
       }
 
@@ -960,6 +979,7 @@ const JobPartsUsedDialog: React.FC<JobPartsUsedDialogProps> = ({
 
       scheduleRecalcJobPartsCost(job.id, nextParts);
       toast.success('Part added (1 qty) from technician bag.');
+      clearInventorySearchInputKeepResults();
     } catch (error: any) {
       console.error('Error quick adding part:', error);
       toast.error(error?.message || 'Failed to add part');
@@ -1211,7 +1231,7 @@ const JobPartsUsedDialog: React.FC<JobPartsUsedDialogProps> = ({
         if (!next) {
           addPartOpenRef.current = false;
           setAddPartDialogOpen(false);
-          setInventorySearchQuery('');
+          applyInventorySearchQuery('');
           resetCustomForm();
         }
       }}>
@@ -1239,7 +1259,7 @@ const JobPartsUsedDialog: React.FC<JobPartsUsedDialogProps> = ({
                 ref={searchInputRef}
                 placeholder="Search parts by name or code..."
                 value={inventorySearchQuery}
-                onChange={(e) => setInventorySearchQuery(e.target.value)}
+                onChange={(e) => applyInventorySearchQuery(e.target.value)}
                 className="pl-9 h-10 sm:h-11 text-sm"
               />
             </div>
@@ -1248,7 +1268,7 @@ const JobPartsUsedDialog: React.FC<JobPartsUsedDialogProps> = ({
                 <div className="py-8 px-4 text-center text-sm text-muted-foreground">
                   Loading parts...
                 </div>
-              ) : filteredInventoryItems.length === 0 && !inventorySearchQuery.trim() ? (
+              ) : filteredInventoryItems.length === 0 && !inventorySearchFilter.trim() ? (
                 <div className="py-8 px-4 text-center text-sm text-muted-foreground">
                   {technicianInventory.length === 0 && mainInventoryItems.every(m => Number(m.quantity ?? 0) < 1)
                     ? 'No parts in technician or main inventory.'
@@ -1296,11 +1316,11 @@ const JobPartsUsedDialog: React.FC<JobPartsUsedDialogProps> = ({
                   })}
 
                   {/* When searching, offer the typed text as a custom (non-inventory) item. */}
-                  {inventorySearchQuery.trim() && (
+                  {inventorySearchFilter.trim() && (
                     <div className="group flex items-center gap-2 sm:gap-3 px-3 py-2.5 border-b last:border-b-0 bg-muted/30 w-full max-w-full overflow-hidden">
                       <div className="min-w-0 flex-1 overflow-hidden">
                         <span className="text-sm font-medium truncate block">
-                          {inventorySearchQuery.trim()}
+                          {inventorySearchFilter.trim()}
                         </span>
                         <span className="text-xs text-muted-foreground truncate block">
                           Custom item (not in inventory)
@@ -1313,7 +1333,7 @@ const JobPartsUsedDialog: React.FC<JobPartsUsedDialogProps> = ({
                         onClick={() => {
                           hapticTap();
                           setShowCustom(true);
-                          setCustomName(inventorySearchQuery.trim().toUpperCase());
+                          setCustomName(inventorySearchFilter.trim().toUpperCase());
                           setCustomQty('1');
                           setCustomPrice('');
                         }}

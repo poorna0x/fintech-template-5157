@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -65,6 +65,7 @@ const OfficeJobPartsDialog: React.FC<OfficeJobPartsDialogProps> = ({
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
+  const keepSearchFilterRef = useRef(false);
 
   // Custom (non-inventory) item entry — name + qty + price, not tracked in main stock.
   const [showCustom, setShowCustom] = useState(false);
@@ -126,7 +127,14 @@ const OfficeJobPartsDialog: React.FC<OfficeJobPartsDialogProps> = ({
   }, [open, job?.id]);
 
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(search), 250);
+    const t = setTimeout(() => {
+      if (keepSearchFilterRef.current && search === '') {
+        keepSearchFilterRef.current = false;
+        return;
+      }
+      keepSearchFilterRef.current = false;
+      setDebouncedSearch(search);
+    }, 250);
     return () => clearTimeout(t);
   }, [search]);
 
@@ -193,6 +201,8 @@ const OfficeJobPartsDialog: React.FC<OfficeJobPartsDialogProps> = ({
         prev.map((i) => (i.id === inv.id ? { ...i, quantity: i.quantity - 1 } : i))
       );
       toast.success('Part added. Main inventory updated.');
+      keepSearchFilterRef.current = true;
+      setSearch('');
     } catch (e: any) {
       toast.error(e?.message || 'Failed to add part');
     } finally {
@@ -225,6 +235,7 @@ const OfficeJobPartsDialog: React.FC<OfficeJobPartsDialogProps> = ({
       await persist(next);
       setParts(next);
       resetCustomForm();
+      keepSearchFilterRef.current = true;
       setSearch('');
       toast.success('Custom item added.');
     } catch (e: any) {
@@ -476,14 +487,14 @@ const OfficeJobPartsDialog: React.FC<OfficeJobPartsDialogProps> = ({
                   className="w-full justify-center text-sm border border-dashed cursor-pointer"
                   onClick={() => {
                     setShowCustom(true);
-                    setCustomName(search.trim().toUpperCase());
+                    setCustomName((search.trim() || debouncedSearch.trim()).toUpperCase());
                     setCustomQty('1');
                     setCustomPrice('');
                   }}
                   disabled={saving}
                 >
                   <Plus className="w-4 h-4 mr-1.5" />
-                  Add custom item{search.trim() ? ` "${search.trim()}"` : ''}
+                  Add custom item{(search.trim() || debouncedSearch.trim()) ? ` "${(search.trim() || debouncedSearch.trim())}"` : ''}
                 </Button>
               )}
             </div>
