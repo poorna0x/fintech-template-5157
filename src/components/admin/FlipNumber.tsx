@@ -10,7 +10,6 @@ type FlipNumberOptions = {
 };
 
 const INTRO_HOLD_MS = 80;
-const LITE_TWEEN_MS = 420;
 
 function detectLiteNumberMotion(): boolean {
   if (typeof window === 'undefined') return false;
@@ -147,66 +146,37 @@ function formatLiteValue(value: number, digits: number | undefined, currency: bo
   return String(n);
 }
 
-function scheduleMotionFrame(cb: (now: number) => void): () => void {
-  let done = false;
-  let frame = 0;
-  let timer = 0;
-  const run = (now: number) => {
-    if (done) return;
-    done = true;
-    window.cancelAnimationFrame(frame);
-    window.clearTimeout(timer);
-    cb(now);
-  };
-  frame = window.requestAnimationFrame(run);
-  timer = window.setTimeout(() => run(performance.now()), 32);
-  return () => {
-    done = true;
-    window.cancelAnimationFrame(frame);
-    window.clearTimeout(timer);
-  };
+function StaticNumber({
+  value,
+  currency = false,
+  fractionDigits,
+  suffix,
+  className,
+  ready = true,
+}: FlipNumberProps) {
+  const digits = fractionDigits ?? (currency ? 0 : undefined);
+  const labelValue = digits === 0 ? Math.round(value) : value;
+  const label = `${currency ? '₹ ' : ''}${labelValue}${suffix ?? ''}`;
+  const minWidth = `${reservedChars(value, currency, digits, suffix)}ch`;
+  const text = formatLiteValue(digits === 0 ? Math.round(value) : value, digits, currency);
+
+  return (
+    <>
+      <span className="sr-only">{ready ? label : '\u00a0'}</span>
+      <span
+        aria-hidden="true"
+        className={`inline-block tabular-nums ${className ?? ''}`.trim()}
+        style={{ minWidth }}
+      >
+        {currency ? '₹\u00a0' : null}
+        {ready ? text : '\u00a0'}
+        {suffix}
+      </span>
+    </>
+  );
 }
 
-function useLiteTween(target: number, enabled: boolean, integer: boolean): number {
-  const [shown, setShown] = useState(target);
-  const shownRef = useRef(target);
-
-  useEffect(() => {
-    const snap = integer ? Math.round(target) : target;
-    if (!enabled) {
-      shownRef.current = snap;
-      setShown(snap);
-      return;
-    }
-
-    const from = shownRef.current;
-    if (from === snap) return;
-
-    const start = performance.now();
-    let cancelFrame = () => {};
-    const tick = (now: number) => {
-      const t = Math.min(1, (now - start) / LITE_TWEEN_MS);
-      const eased = 1 - (1 - t) ** 3;
-      const next = from + (snap - from) * eased;
-      const display = integer ? Math.round(next) : next;
-      if (display !== shownRef.current) {
-        shownRef.current = display;
-        setShown(display);
-      }
-      if (t < 1) cancelFrame = scheduleMotionFrame(tick);
-      else if (shownRef.current !== snap) {
-        shownRef.current = snap;
-        setShown(snap);
-      }
-    };
-    cancelFrame = scheduleMotionFrame(tick);
-    return () => cancelFrame();
-  }, [enabled, integer, target]);
-
-  return shown;
-}
-
-export function FlipNumber({
+function AnimatedFlipNumber({
   value,
   currency = false,
   fractionDigits,
@@ -217,17 +187,8 @@ export function FlipNumber({
   replayKey = 0,
   animated = true,
 }: FlipNumberProps) {
-  const lite = useLiteNumberMotion();
   const flip = useFlipNumberValue(value, { ready, introFromZero, replayKey });
   const digits = fractionDigits ?? (currency ? 0 : undefined);
-  const tweenTarget = digits === 0 ? Math.round(flip.shown) : flip.shown;
-  const integerLite = digits == null || digits === 0;
-  const liteShown = useLiteTween(
-    tweenTarget,
-    lite && animated && flip.animated && ready,
-    integerLite
-  );
-  const liteDisplayValue = integerLite ? Math.round(liteShown) : liteShown;
   const displayValue = digits === 0 ? Math.round(flip.shown) : flip.shown;
   const labelValue = digits === 0 ? Math.round(value) : value;
   const label = `${currency ? '₹ ' : ''}${labelValue}${suffix ?? ''}`;
@@ -242,7 +203,6 @@ export function FlipNumber({
     [currency, digits]
   );
   const minWidth = `${reservedChars(value, currency, digits, suffix)}ch`;
-  const liteText = formatLiteValue(lite ? liteDisplayValue : displayValue, digits, currency);
 
   return (
     <>
@@ -253,21 +213,22 @@ export function FlipNumber({
         style={{ minWidth }}
       >
         {currency ? '₹\u00a0' : null}
-        {lite ? (
-          liteText
-        ) : (
-          <NumberFlow
-            value={displayValue}
-            animated={animated && flip.animated}
-            locales="en-IN"
-            format={format}
-            isolate
-            transformTiming={{ duration: 520, easing: 'ease-out' }}
-            spinTiming={{ duration: 520, easing: 'ease-out' }}
-          />
-        )}
+        <NumberFlow
+          value={displayValue}
+          animated={animated && flip.animated}
+          locales="en-IN"
+          format={format}
+          isolate
+          transformTiming={{ duration: 520, easing: 'ease-out' }}
+          spinTiming={{ duration: 520, easing: 'ease-out' }}
+        />
         {suffix}
       </span>
     </>
   );
+}
+
+export function FlipNumber(props: FlipNumberProps) {
+  const lite = useLiteNumberMotion();
+  return lite ? <StaticNumber {...props} /> : <AnimatedFlipNumber {...props} />;
 }
