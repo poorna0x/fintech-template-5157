@@ -23,6 +23,7 @@ import { isTechnicianPortalPath } from "@/lib/portalPaths";
 import { startNativeBackButtonHandler } from "@/lib/nativeBackButton";
 import { isNativeApp } from "@/lib/isNativeApp";
 import { PortalBootLoader } from "@/components/PortalBootLoader";
+import { BookingDoorTracker } from "@/components/BookingDoorTracker";
 
 // APK cold open: start the portal entry chunk ASAP (overlaps with main-bundle parse).
 if (typeof window !== "undefined" && isNativeApp()) {
@@ -246,6 +247,7 @@ const App = () => (
         <BrowserRouter>
           <NativeBackButton />
           <ScrollToTopOnNavigate />
+          <BookingDoorTracker />
           <GlobalHaptics />
           <PublicSiteSeo />
           <GoogleAnalytics />
@@ -255,6 +257,7 @@ const App = () => (
                 <Routes>
                   <Route path="/" element={<Index />} />
                   <Route path="/book" element={<Booking />} />
+                  <Route path="/qr" element={<Navigate to="/book?from=qr" replace />} />
                   <Route path="/admin/login" element={<Navigate to="/admin" replace />} />
                   <Route path="/admin" element={<AdminPortal />} />
                   <Route path="/admin/settings" element={<AdminPortal />} />

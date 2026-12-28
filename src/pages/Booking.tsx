@@ -24,7 +24,7 @@ import {
   markWebsiteBookingIntentBooked,
 } from '@/lib/bookingIntent';
 import { createBookingJob } from '@/lib/bookingJob';
-import { publicBookingVia } from '@/lib/websiteBookingDoor';
+import { capturePublicBookingVia, publicBookingVia } from '@/lib/websiteBookingDoor';
 import {
   bookingLeaveMessage,
   fetchBookingLeaveDates,
@@ -252,6 +252,10 @@ const Booking: React.FC = () => {
   }, [otpSent, otpVerified, otpResendAt]);
 
   useEffect(() => {
+    capturePublicBookingVia();
+  }, []);
+
+  useEffect(() => {
     let active = true;
     void fetchBookingLeaveDates().then((rows) => {
       if (!active) return;
@@ -298,6 +302,7 @@ const Booking: React.FC = () => {
     current_step: number;
     location_label: string;
     location_maps_url: string;
+    booking_via: string;
   } | null>(null);
 
   // Get tomorrow's date
@@ -510,6 +515,7 @@ const Booking: React.FC = () => {
         phone_normalized: phoneNorm,
         current_step: step ?? currentStep,
         site_key: WEBSITE_BOOKING_SITE_KEY,
+        booking_via: publicBookingVia(),
         ...location,
       };
       const last = websiteIntentLastSentRef.current;
@@ -519,7 +525,8 @@ const Booking: React.FC = () => {
         last.phone_normalized === payload.phone_normalized &&
         last.current_step === payload.current_step &&
         last.location_label === (payload.location_label || '') &&
-        last.location_maps_url === (payload.location_maps_url || '')
+        last.location_maps_url === (payload.location_maps_url || '') &&
+        last.booking_via === (payload.booking_via || '')
       ) {
         return;
       }
@@ -535,6 +542,7 @@ const Booking: React.FC = () => {
           current_step: payload.current_step,
           location_label: payload.location_label || '',
           location_maps_url: payload.location_maps_url || '',
+          booking_via: payload.booking_via || '',
         };
       }
     },

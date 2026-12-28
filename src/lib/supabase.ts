@@ -8785,14 +8785,27 @@ export const db = {
       // Egress guard: only fetch recent rows (live intent banner is only useful short-term).
       const cutoff = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
       const INTENT_LIVE_COLUMNS =
+        'id, full_name, phone, current_step, created_at, updated_at, site_key, booked_at, booked_job_number, dismissed_at, quarantined, location_label, location_maps_url, booking_via';
+      const INTENT_LIVE_COLUMNS_NO_VIA =
         'id, full_name, phone, current_step, created_at, updated_at, site_key, booked_at, booked_job_number, dismissed_at, quarantined, location_label, location_maps_url';
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from('website_booking_intent')
         .select(INTENT_LIVE_COLUMNS)
         .is('dismissed_at', null)
         .gte('updated_at', cutoff)
         .order('updated_at', { ascending: false })
         .limit(lim);
+      if (error && /booking_via/i.test(error.message || '')) {
+        const retry = await supabase
+          .from('website_booking_intent')
+          .select(INTENT_LIVE_COLUMNS_NO_VIA)
+          .is('dismissed_at', null)
+          .gte('updated_at', cutoff)
+          .order('updated_at', { ascending: false })
+          .limit(lim);
+        data = retry.data;
+        error = retry.error;
+      }
       if (error) {
         // Older DBs may lack booked_*/quarantined — fall back to core columns only.
         const { data: fallback, error: fallbackError } = await supabase

@@ -11,6 +11,7 @@ export interface WebsiteBookingIntentRow {
   location_maps_url?: string | null;
   location_lat?: number | null;
   location_lng?: number | null;
+  booking_via?: 'website' | 'qr' | null;
 }
 
 async function bookingIntentFetch(
@@ -50,6 +51,7 @@ export async function pushWebsiteBookingIntent(
     location_maps_url: row.location_maps_url || undefined,
     location_lat: row.location_lat ?? undefined,
     location_lng: row.location_lng ?? undefined,
+    booking_via: row.booking_via || undefined,
     altchaLoginToken: ctx.altchaLoginToken,
     altchaPayload: ctx.altchaPayload,
   });

@@ -55,8 +55,8 @@ import { FollowUpJobSection } from './FollowUpJobSection';
 import { StatusBadge } from './StatusBadge';
 import { WhatsAppIcon } from '../WhatsAppIcon';
 import { useAdminDashboardList } from '@/contexts/AdminDashboardListContext';
-import { jobBookedViaQr } from '@/lib/websiteBookingDoor';
-import { QrBookingBadge } from './QrBookingBadge';
+import { jobBookingVia } from '@/lib/websiteBookingDoor';
+import { BookingViaBadge } from './QrBookingBadge';
 import { parseAdminDashboardUrl } from '@/lib/adminDashboardUrl';
 import {
   findLeadSource,
@@ -1018,7 +1018,7 @@ export const AdminCustomerJobsList = memo(function AdminCustomerJobsList() {
                                     <div className="text-xs text-gray-500">Lead Source</div>
                                     <div className="font-medium text-gray-900 break-words">
                                       {ls}
-                                      {jobBookedViaQr((job as any).requirements) ? <QrBookingBadge /> : null}
+                                      <BookingViaBadge via={jobBookingVia((job as any).requirements)} />
                                     </div>
                                     {isWebsite && bookedAt && (
                                       <div className="text-xs text-gray-500 mt-0.5">Booked at: {new Date(bookedAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })}</div>
@@ -1114,7 +1114,7 @@ export const AdminCustomerJobsList = memo(function AdminCustomerJobsList() {
                                     <div className="text-xs text-gray-500">Lead Source</div>
                                     <div className="font-medium text-gray-900 break-words">
                                       {leadSource}
-                                      {jobBookedViaQr((job as any).requirements) ? <QrBookingBadge /> : null}
+                                      <BookingViaBadge via={jobBookingVia((job as any).requirements)} />
                                     </div>
                                     <div className="text-xs text-gray-500 mt-0.5">Booked at: {formatted}</div>
                                   </div>

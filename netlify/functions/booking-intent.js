@@ -51,6 +51,13 @@ function mapsUrlFromCoords(latRaw, lngRaw) {
   return `https://www.google.com/maps?q=${lat},${lng}`;
 }
 
+function sanitizeBookingVia(raw) {
+  const via = String(raw || '')
+    .trim()
+    .toLowerCase();
+  return via === 'website' || via === 'qr' ? via : null;
+}
+
 function hashClientIp(event) {
   const ip = getClientIdentifier(event);
   const pepper =
@@ -183,10 +190,17 @@ exports.handler = async (event) => {
     p_quarantined: quarantined,
     p_location_label: locationLabel,
     p_location_maps_url: locationMapsUrl,
+    p_booking_via: sanitizeBookingVia(body.booking_via),
   };
 
   let { error } = await client.admin.rpc('upsert_website_booking_intent', upsertArgs);
+  if (error && /p_booking_via|booking_via/i.test(error.message || '')) {
+    delete upsertArgs.p_booking_via;
+    const retryVia = await client.admin.rpc('upsert_website_booking_intent', upsertArgs);
+    error = retryVia.error;
+  }
   if (error && /p_location|function.*upsert_website_booking_intent/i.test(error.message || '')) {
+    delete upsertArgs.p_booking_via;
     delete upsertArgs.p_location_label;
     delete upsertArgs.p_location_maps_url;
     const retry = await client.admin.rpc('upsert_website_booking_intent', upsertArgs);

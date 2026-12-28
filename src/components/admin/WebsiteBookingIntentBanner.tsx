@@ -21,6 +21,7 @@ type Row = {
   booked_job_number?: string | null;
   location_label?: string | null;
   location_maps_url?: string | null;
+  booking_via?: 'website' | 'qr' | null;
 };
 
 const SITE_LABEL: Record<string, string> = {
@@ -65,6 +66,10 @@ function mergeRow(rows: Row[], raw: Record<string, unknown>): Row[] {
     typeof raw.location_maps_url === 'string' && raw.location_maps_url.trim()
       ? raw.location_maps_url.trim()
       : existing?.location_maps_url || null;
+  const viaRaw = String(raw.booking_via || existing?.booking_via || '')
+    .trim()
+    .toLowerCase();
+  const booking_via = viaRaw === 'website' || viaRaw === 'qr' ? viaRaw : null;
 
   const next: Row = {
     id,
@@ -78,6 +83,7 @@ function mergeRow(rows: Row[], raw: Record<string, unknown>): Row[] {
     booked_job_number,
     location_label,
     location_maps_url,
+    booking_via,
   };
   const rest = rows.filter((r) => r.id !== id);
   const merged = [next, ...rest];
@@ -327,7 +333,7 @@ export function WebsiteBookingIntentBanner({ playAlert, stopAlert, onSearchCusto
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-emerald-950">Live booking (website)</p>
+          <p className="text-sm font-semibold text-emerald-950">Live booking</p>
         </div>
         <Button
           type="button"
@@ -353,6 +359,21 @@ export function WebsiteBookingIntentBanner({ playAlert, stopAlert, onSearchCusto
               >
                 {SITE_LABEL[r.site_key] ?? r.site_key}
               </span>
+              {r.booking_via === 'qr' ? (
+                <span
+                  className="shrink-0 rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-sky-900"
+                  title="Opened from a QR sticker"
+                >
+                  QR
+                </span>
+              ) : r.booking_via === 'website' ? (
+                <span
+                  className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-900"
+                  title="Opened from the website"
+                >
+                  Website
+                </span>
+              ) : null}
               <span className="font-medium text-foreground truncate">{r.full_name}</span>
               <button
                 type="button"
