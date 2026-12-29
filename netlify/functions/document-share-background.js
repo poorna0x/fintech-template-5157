@@ -3,7 +3,7 @@
  * Netlify treats *-background as async (202 immediately, work continues).
  */
 const crypto = require('crypto');
-const { authorizeAdminRequest } = require('./admin-auth-guard');
+const { authorizeStaffAmcEmailRequest } = require('./admin-auth-guard');
 const { getCorsHeaders } = require('./cors-helper');
 const { putWhatsAppShareJob, runDocumentShare } = require('./document-share-run');
 
@@ -24,7 +24,7 @@ exports.handler = async (event) => {
   }
   if (event.httpMethod !== 'POST') return json(405, { error: 'Method not allowed' });
 
-  const auth = await authorizeAdminRequest(event);
+  const auth = await authorizeStaffAmcEmailRequest(event);
   if (!auth.ok) return json(401, { error: auth.error || 'Unauthorized' });
 
   let body;
@@ -38,6 +38,10 @@ exports.handler = async (event) => {
   if (channel !== 'email' && channel !== 'whatsapp' && channel !== 'both') {
     return json(400, { error: 'channel must be email, whatsapp, or both' });
   }
+  const kind = String(body.kind || 'service_bill').slice(0, 40);
+  if (auth.role === 'technician' && kind !== 'amc') {
+    return json(403, { error: 'Technicians can only send AMC documents' });
+  }
   const pdfHtml = String(body.pdfHtml || '');
   if (!pdfHtml.trim()) return json(400, { error: 'Missing PDF HTML' });
   if (Buffer.byteLength(pdfHtml, 'utf8') > MAX_HTML) return json(413, { error: 'PDF HTML too large' });
@@ -48,7 +52,7 @@ exports.handler = async (event) => {
   const job = {
     id: crypto.randomUUID(),
     channel,
-    kind: String(body.kind || 'service_bill').slice(0, 40),
+    kind,
     brand: String(body.brand || 'hydrogenro').slice(0, 20),
     filename: String(body.filename || 'document.pdf').slice(0, 180),
     pdfHtml,

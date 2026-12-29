@@ -9852,8 +9852,8 @@ const TechnicianDashboard = () => {
                           <div>
                             <p className="text-sm font-semibold text-violet-950">Share AMC with customer</p>
                             <p className="text-xs text-violet-900/75 mt-1 leading-relaxed">
-                              Send the AMC PDF on WhatsApp. Change the number if needed, or add a
-                              second number.
+                              Send the AMC PDF on WhatsApp. It keeps sending in the background, so
+                              you can tap Next. Change the number if needed, or add a second number.
                             </p>
                           </div>
                           <AmcDocumentActions

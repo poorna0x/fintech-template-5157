@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Loader2, Mail, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -32,28 +32,16 @@ import {
 import type { Bill } from '@/types';
 import type { DocumentBrand } from '@/lib/service-brands';
 import { getDocumentBrandLabel } from '@/lib/service-brands';
-import {
-  getAmcEmailSuccessMessage,
-  sendAmcAgreementEmail,
-} from '@/lib/send-amc-agreement-email';
 import { forceLightThemeClass } from '@/lib/force-light-theme';
 import {
   clearWhatsAppDeliveryBanner,
-  reportWhatsAppPdfNotDelivered,
-  reportWhatsAppPdfPartialDelivery,
   WhatsAppDeliveryInlineBanner,
 } from '@/components/whatsapp/WhatsAppDeliveryBanner';
 import type { AMCPDFOptions } from '@/lib/amc-pdf-generator';
-import { generateAmcPdfBase64ForWhatsApp } from '@/lib/send-amc-whatsapp';
-import {
-  generateAmcAcceptPdfPair,
-  sendDocumentAcceptInvite,
-  showAcceptPreviewSentToast,
-} from '@/lib/documentAcceptPreview';
+import { queueAmcShare } from '@/lib/queueDocumentShare';
 import {
   openWhatsAppMeDeepLink,
   resolveBillCustomerDisplayName,
-  sendAdminWhatsAppDocumentWithColdFallback,
 } from '@/lib/sendAdminWhatsAppApi';
 import { formatPhoneForWhatsApp, cn } from '@/lib/utils';
 import { supabase } from '@/lib/supabaseClient';
@@ -64,16 +52,9 @@ import {
 } from '@/lib/whatsappInbox';
 import {
   customerAlternatePhone,
-  customerIdForWhatsAppDest,
   extraWhatsAppPhoneFromCustomer,
   resolveWhatsAppDestinations,
 } from '@/lib/whatsappPhoneTarget';
-import {
-  sendWhatsAppToMany,
-  whatsappMultiSendOkMessage,
-} from '@/lib/whatsappMultiDestSend';
-import { isNotOnWhatsAppError } from '@/lib/whatsappDeliveryError';
-import { toastIfAborted, toastIfCancelledBeforeSend, toastSendCancelled } from '@/lib/abortSend';
 
 export type AmcPersistResult = { ok: boolean; error?: string };
 export type AmcSendChannel = 'email' | 'whatsapp' | 'both';
@@ -150,17 +131,7 @@ export default function AmcEmailSendDialog({
   const [windowHoursLeft, setWindowHoursLeft] = useState<number | null>(null);
   const [requireAccept, setRequireAccept] = useState(false);
   const [waDeliveryError, setWaDeliveryError] = useState<string | null>(null);
-  const sendAbortRef = useRef<AbortController | null>(null);
-
-  const startSendAbort = () => {
-    sendAbortRef.current?.abort();
-    const ac = new AbortController();
-    sendAbortRef.current = ac;
-    return ac.signal;
-  };
-
   const requestClose = () => {
-    if (sending) sendAbortRef.current?.abort();
     onOpenChange(false);
   };
   const defaultRecipientsKey = (defaultRecipients || []).join('|');
@@ -302,6 +273,111 @@ export default function AmcEmailSendDialog({
     setRecipientRows((prev) => [...prev, emptyRow()]);
   };
 
+  const persistAmcBeforeQueue = async (
+    recipients: string[],
+    shareChannel: AmcSendChannel
+  ): Promise<AmcPersistResult> => {
+    if (onPersistBeforeEmail) {
+      return onPersistBeforeEmail(recipients);
+    }
+    if ((shareChannel === 'email' || shareChannel === 'both') && onPersistAfterEmail) {
+      return onPersistAfterEmail(recipients);
+    }
+    if (onPersistAfterWhatsApp) {
+      return onPersistAfterWhatsApp();
+    }
+    return { ok: true };
+  };
+
+  const queueBackgroundAmcSend = async (opts: {
+    recipients: string[];
+    destinations: string[];
+    shareChannel: AmcSendChannel;
+  }) => {
+    if (!bill || !brand) {
+      toast.error('Agreement details are missing');
+      return;
+    }
+    setSending(true);
+    const toastId = toast.loading('Starting AMC send…');
+    try {
+      const sessionReady = await ensureSupabaseSessionForWrite();
+      if (!sessionReady.ok) {
+        toast.error('Could not refresh your session. Please try again.', { id: toastId });
+        return;
+      }
+
+      if (
+        singleRecipient &&
+        opts.recipients[0] &&
+        onSaveCustomerEmail &&
+        customerEmailNeedsSave(customerEmailOnFile, opts.recipients[0])
+      ) {
+        toast.loading('Saving customer email…', { id: toastId });
+        const emailSaved = await onSaveCustomerEmail(opts.recipients[0]);
+        if (!emailSaved.ok) {
+          toast.error(emailSaved.error || 'Could not save customer email', { id: toastId });
+          return;
+        }
+      }
+
+      toast.loading('Saving AMC…', { id: toastId });
+      const saved = await persistAmcBeforeQueue(opts.recipients, opts.shareChannel);
+      if (!saved.ok) {
+        toast.error(saved.error || 'Could not save AMC to database', { id: toastId });
+        return;
+      }
+
+      const billForSend =
+        singleRecipient && opts.recipients[0] && bill.customer.email !== opts.recipients[0]
+          ? { ...bill, customer: { ...bill.customer, email: opts.recipients[0] } }
+          : bill;
+      const customerName = resolveBillCustomerDisplayName(billForSend.customer);
+      const customerCode = String(
+        (billForSend.customer as { customerId?: string; customer_id?: string } | undefined)?.customerId ||
+          (billForSend.customer as { customer_id?: string } | undefined)?.customer_id ||
+          ''
+      ).trim();
+      const caption = (
+        message.trim() ||
+        buildDocumentPdfWhatsAppCaption({
+          kind: 'amc',
+          brand,
+          customerName,
+        })
+      ).slice(0, 1024);
+
+      const queued = await queueAmcShare({
+        channel: opts.shareChannel,
+        bill: billForSend,
+        brand,
+        emails: opts.recipients,
+        phones: opts.destinations,
+        caption,
+        emailMessage: message.trim() || undefined,
+        endDateIso,
+        pdfOptions,
+        customerName,
+        customerLabel: customerCode ? `${customerName} (${customerCode})` : customerName,
+        requireAccept,
+        preferCold: windowOpen === false,
+      });
+      if (!queued.ok) {
+        toast.error(queued.error, { id: toastId });
+        return;
+      }
+      toast.success('Sending AMC in the background. You can leave this screen.', { id: toastId });
+      onSent?.();
+      onOpenChange(false);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not start the AMC send', {
+        id: toastId,
+      });
+    } finally {
+      setSending(false);
+    }
+  };
+
   const handleSendEmail = async () => {
     if (!bill || !brand) {
       toast.error('Agreement details are missing');
@@ -309,7 +385,6 @@ export default function AmcEmailSendDialog({
     }
 
     let recipients: string[];
-
     if (singleRecipient) {
       const trimmed = recipientEmail.trim();
       if (!trimmed) {
@@ -327,7 +402,6 @@ export default function AmcEmailSendDialog({
         toast.error('Add at least one valid email address');
         return;
       }
-
       const invalid = recipientRows
         .map((r) => r.trim())
         .filter((r) => r && !isValidEmailFormat(r));
@@ -337,97 +411,11 @@ export default function AmcEmailSendDialog({
       }
     }
 
-    setSending(true);
-    const signal = startSendAbort();
-    const toastId = toast.loading('Generating PDF and sending email…');
-
-    try {
-      const sessionReady = await ensureSupabaseSessionForWrite();
-      if (!sessionReady.ok) {
-        toast.error('Could not refresh your session. Please try again in a moment.', {
-          id: toastId,
-        });
-        return;
-      }
-
-      if (
-        singleRecipient &&
-        onSaveCustomerEmail &&
-        customerEmailNeedsSave(customerEmailOnFile, recipients[0])
-      ) {
-        toast.loading('Saving customer email…', { id: toastId });
-        const emailSaved = await onSaveCustomerEmail(recipients[0]);
-        if (!emailSaved.ok) {
-          toast.error(emailSaved.error || 'Could not save customer email', { id: toastId });
-          return;
-        }
-      }
-
-      if (onPersistBeforeEmail) {
-        toast.loading('Saving AMC to database…', { id: toastId });
-        const preSaved = await onPersistBeforeEmail(recipients);
-        if (!preSaved.ok) {
-          toast.error(preSaved.error || 'Could not save AMC to database', { id: toastId });
-          return;
-        }
-      }
-
-      toast.loading('Generating PDF and sending email…', { id: toastId });
-
-      const billForSend =
-        singleRecipient && bill.customer.email !== recipients[0]
-          ? { ...bill, customer: { ...bill.customer, email: recipients[0] } }
-          : bill;
-
-      const result = await sendAmcAgreementEmail({
-        bill: billForSend,
-        brand,
-        recipientEmails: recipients,
-        endDateIso,
-        pdfOptions,
-        customMessage: message.trim() || undefined,
-        signal,
-      });
-
-      if (result.cancelled) {
-        toastSendCancelled(toastId, 'email');
-        return;
-      }
-
-      if (!result.ok) {
-        toast.error(result.error || 'Could not send email', { id: toastId });
-        return;
-      }
-
-      if (onPersistAfterEmail) {
-        toast.loading('Saving AMC to database…', { id: toastId });
-        const saved = await onPersistAfterEmail(recipients);
-        if (!saved.ok) {
-          toast.warning('Email sent, but AMC could not be saved', {
-            id: toastId,
-            description: saved.error || 'Try downloading AMC to save again',
-          });
-          onSent?.();
-          onOpenChange(false);
-          return;
-        }
-      }
-
-      toast.success(
-        onPersistAfterEmail
-          ? `${getAmcEmailSuccessMessage(brand, recipients)} — saved to database`
-          : getAmcEmailSuccessMessage(brand, recipients),
-        { id: toastId }
-      );
-      onSent?.();
-      onOpenChange(false);
-    } catch (error) {
-      if (toastIfAborted(error, toastId, 'email')) return;
-      const msg = error instanceof Error ? error.message : 'Failed to send email';
-      toast.error('Could not send AMC email', { id: toastId, description: msg });
-    } finally {
-      setSending(false);
-    }
+    await queueBackgroundAmcSend({
+      recipients,
+      destinations: [],
+      shareChannel: 'email',
+    });
   };
 
   const handleSendWhatsApp = async () => {
@@ -442,13 +430,6 @@ export default function AmcEmailSendDialog({
     }
     const destinations = resolved.destinations;
     const customerName = resolveBillCustomerDisplayName(bill.customer);
-    const customerIdFor = (to: string) =>
-      customerIdForWhatsAppDest(
-        to,
-        bill.customer?.phone,
-        bill.customer?.id || null,
-        customerAlternatePhone(bill.customer)
-      );
 
     if (!cloudApiOn) {
       if (requireAccept) {
@@ -474,107 +455,47 @@ export default function AmcEmailSendDialog({
       return;
     }
 
-    setSending(true);
-    const signal = startSendAbort();
-    const toastId = toast.loading('Preparing AMC for WhatsApp…');
-    try {
-      const sessionReady = await ensureSupabaseSessionForWrite();
-      if (!sessionReady.ok) {
-        toast.error('Could not refresh your session. Please try again.', { id: toastId });
-        return;
-      }
+    await queueBackgroundAmcSend({
+      recipients: [],
+      destinations,
+      shareChannel: 'whatsapp',
+    });
+  };
 
-      if (onPersistBeforeEmail) {
-        toast.loading('Saving AMC to database…', { id: toastId });
-        const preSaved = await onPersistBeforeEmail([]);
-        if (!preSaved.ok) {
-          toast.error(preSaved.error || 'Could not save AMC to database', { id: toastId });
-          return;
-        }
-      }
+  const handleSendBoth = async () => {
+    if (!canSendEmail) {
+      toast.error('Add at least one valid email address');
+      return;
+    }
+    if (!canSendWhatsApp) {
+      toast.error('Enter a valid customer phone number');
+      return;
+    }
+    if (!bill || !brand) {
+      toast.error('Agreement details are missing');
+      return;
+    }
 
-      toast.loading('Generating PDF…', { id: toastId });
+    const recipients = singleRecipient
+      ? [recipientEmail.trim()].filter(Boolean)
+      : normalizeRecipientList(recipientRows);
+    const resolved = resolveWhatsAppDestinations(whatsappPhone, extraWhatsappPhone);
+    if (resolved.error || resolved.destinations.length === 0) {
+      toast.error(resolved.error || 'Enter a valid customer phone number');
+      return;
+    }
 
+    if (!cloudApiOn) {
       if (requireAccept) {
-        toast.loading('Generating preview + original…', { id: toastId });
-        const pair = await generateAmcAcceptPdfPair(bill, pdfOptions, signal);
-        const fanout = await sendWhatsAppToMany(
-          destinations,
-          (to, windowClosed) =>
-            sendDocumentAcceptInvite({
-              to,
-              brand,
-              docType: 'amc',
-              documentLabel: 'AMC agreement',
-              documentRef: bill.billNumber,
-              sourceKey: bill.billNumber,
-              customerId: customerIdFor(to),
-              customerName,
-              filename: pair.filename,
-              verifyCode: pair.verifyCode,
-              previewVerifyCode: pair.previewVerifyCode,
-              originalPdfBase64: pair.originalPdfBase64,
-              previewPdfBase64: pair.previewPdfBase64,
-              preferColdTemplate: windowClosed,
-              signal,
-            }),
-          (to, windowClosed, _i, total) => {
-            toast.loading(
-              total > 1
-                ? `Sending Accept preview to ${to}…`
-                : windowClosed
-                  ? 'Sending Accept preview (cold template)…'
-                  : 'Sending Accept preview on WhatsApp…',
-              { id: toastId }
-            );
-          },
-          signal
-        );
-        if (toastIfCancelledBeforeSend(fanout.cancelled, fanout.sent, toastId)) {
-          return;
-        }
-        if (fanout.sent === 0) {
-          const err = fanout.lastError || 'Could not send Accept preview';
-          setWaDeliveryError(err);
-          reportWhatsAppPdfNotDelivered(err, toastId);
-          return;
-        }
-        if (onPersistAfterWhatsApp) {
-          toast.loading('Saving AMC to database…', { id: toastId });
-          const saved = await onPersistAfterWhatsApp();
-          if (!saved.ok) {
-            toast.warning('Accept preview sent, but AMC could not be saved', {
-              id: toastId,
-              description: saved.error,
-            });
-            onSent?.();
-            onOpenChange(false);
-            return;
-          }
-        }
-        if (fanout.sent > 1) {
-          toast.success(
-            whatsappMultiSendOkMessage({
-              sent: fanout.sent,
-              total: destinations.length,
-              usedTemplate: fanout.usedTemplate,
-              lastError: fanout.lastError,
-              one: 'Preview sent — customer taps I Accept on WhatsApp for the original PDF',
-              oneTemplate:
-                'Preview sent (cold template) — customer taps I Accept for the original PDF',
-              many: 'Accept preview sent on WhatsApp',
-            }),
-            { id: toastId }
-          );
-        } else {
-          showAcceptPreviewSentToast(toastId, fanout.lastVia);
-        }
-        onSent?.();
-        onOpenChange(false);
+        toast.error('Require Accept needs WhatsApp Cloud API (Settings → WhatsApp)');
         return;
       }
-
-      const pdf = await generateAmcPdfBase64ForWhatsApp(bill, pdfOptions, signal);
+      await queueBackgroundAmcSend({
+        recipients,
+        destinations: [],
+        shareChannel: 'email',
+      });
+      const customerName = resolveBillCustomerDisplayName(bill.customer);
       const caption = (
         message.trim() ||
         buildDocumentPdfWhatsAppCaption({
@@ -583,103 +504,15 @@ export default function AmcEmailSendDialog({
           customerName,
         })
       ).slice(0, 1024);
-      const fanout = await sendWhatsAppToMany(
-        destinations,
-        (to, windowClosed) =>
-          sendAdminWhatsAppDocumentWithColdFallback({
-            to,
-            pdfBase64: pdf.pdfBase64,
-            filename: pdf.filename,
-            caption,
-            customerId: customerIdFor(to),
-            source: 'documents',
-            preferColdTemplate: windowClosed,
-            signal,
-            cold: {
-              kind: 'amc',
-              brand,
-              customerName,
-            },
-          }),
-        (to, windowClosed, _i, total) => {
-          toast.loading(
-            total > 1
-              ? `Sending AMC PDF to ${to}…`
-              : windowClosed
-                ? '24h window closed — sending PDF via template…'
-                : 'Sending on WhatsApp…',
-            { id: toastId }
-          );
-        },
-        signal
-      );
-      if (toastIfCancelledBeforeSend(fanout.cancelled, fanout.sent, toastId)) {
-        return;
-      }
-
-      if (fanout.sent === 0) {
-        if (destinations.length === 1 && !isNotOnWhatsAppError(fanout.lastError)) {
-          openWhatsAppMeDeepLink(destinations[0], caption);
-          toast.success(
-            'Opened phone WhatsApp (template PDF failed) — attach the PDF manually if needed',
-            { id: toastId, description: fanout.lastError }
-          );
-          onSent?.();
-          onOpenChange(false);
-          return;
-        }
-        const err = fanout.lastError || 'Could not send AMC on WhatsApp';
-        setWaDeliveryError(err);
-        reportWhatsAppPdfNotDelivered(err, toastId);
-        return;
-      }
-
-      if (onPersistAfterWhatsApp) {
-        toast.loading('Saving AMC to database…', { id: toastId });
-        const saved = await onPersistAfterWhatsApp();
-        if (!saved.ok) {
-          toast.warning('WhatsApp sent, but AMC could not be saved', {
-            id: toastId,
-            description: saved.error,
-          });
-          onSent?.();
-          onOpenChange(false);
-          return;
-        }
-      }
-
-      if (fanout.lastError && fanout.sent < destinations.length) {
-        setWaDeliveryError(fanout.lastError);
-        reportWhatsAppPdfPartialDelivery({
-          sent: fanout.sent,
-          total: destinations.length,
-          lastError: fanout.lastError,
-        });
-      }
-
-      toast.success(
-        whatsappMultiSendOkMessage({
-          sent: fanout.sent,
-          total: destinations.length,
-          usedTemplate: fanout.usedTemplate,
-          lastError: fanout.lastError,
-          one: 'AMC PDF sent on WhatsApp',
-          oneTemplate: 'AMC PDF sent via WhatsApp template',
-          many: 'AMC PDF sent on WhatsApp',
-        }),
-        { id: toastId }
-      );
-      onSent?.();
-      onOpenChange(false);
-    } catch (error) {
-      if (toastIfAborted(error, toastId)) return;
-      console.error(error);
-      const err = error instanceof Error ? error.message : 'Could not send AMC on WhatsApp';
-      setWaDeliveryError(err);
-      reportWhatsAppPdfNotDelivered(err, toastId);
-    } finally {
-      setSending(false);
+      for (const to of resolved.destinations) openWhatsAppMeDeepLink(to, caption);
+      return;
     }
+
+    await queueBackgroundAmcSend({
+      recipients,
+      destinations: resolved.destinations,
+      shareChannel: 'both',
+    });
   };
 
   const handleSend = () => {
@@ -700,237 +533,8 @@ export default function AmcEmailSendDialog({
   const showEmailFields = channel === 'email' || channel === 'both';
   const showWhatsAppFields = (channel === 'whatsapp' || channel === 'both') && waEnabled;
 
-  const handleSendBoth = async () => {
-    if (!canSendEmail) {
-      toast.error('Add at least one valid email address');
-      return;
-    }
-    if (!canSendWhatsApp) {
-      toast.error('Enter a valid customer phone number');
-      return;
-    }
-    if (!bill || !brand) {
-      toast.error('Agreement details are missing');
-      return;
-    }
-
-    setSending(true);
-    const signal = startSendAbort();
-    const toastId = toast.loading('Sending email and WhatsApp…');
-    try {
-      const sessionReady = await ensureSupabaseSessionForWrite();
-      if (!sessionReady.ok) {
-        toast.error('Could not refresh your session. Please try again.', { id: toastId });
-        return;
-      }
-
-      const recipients = normalizedRecipients;
-
-      if (
-        singleRecipient &&
-        onSaveCustomerEmail &&
-        customerEmailNeedsSave(customerEmailOnFile, recipients[0])
-      ) {
-        toast.loading('Saving customer email…', { id: toastId });
-        const emailSaved = await onSaveCustomerEmail(recipients[0]);
-        if (!emailSaved.ok) {
-          toast.error(emailSaved.error || 'Could not save customer email', { id: toastId });
-          return;
-        }
-      }
-
-      if (onPersistBeforeEmail) {
-        toast.loading('Saving AMC to database…', { id: toastId });
-        const preSaved = await onPersistBeforeEmail(recipients);
-        if (!preSaved.ok) {
-          toast.error(preSaved.error || 'Could not save AMC to database', { id: toastId });
-          return;
-        }
-      }
-
-      toast.loading('Sending email…', { id: toastId });
-      const billForSend =
-        singleRecipient && bill.customer.email !== recipients[0]
-          ? { ...bill, customer: { ...bill.customer, email: recipients[0] } }
-          : bill;
-
-      const emailResult = await sendAmcAgreementEmail({
-        bill: billForSend,
-        brand,
-        recipientEmails: recipients,
-        endDateIso,
-        pdfOptions,
-        customMessage: message.trim() || undefined,
-        signal,
-      });
-      if (emailResult.cancelled) {
-        toastSendCancelled(toastId, 'email');
-        return;
-      }
-      if (!emailResult.ok) {
-        toast.error(emailResult.error || 'Could not send email', { id: toastId });
-        return;
-      }
-
-      if (onPersistAfterEmail) {
-        const saved = await onPersistAfterEmail(recipients);
-        if (!saved.ok) {
-          toast.warning('Email sent, but AMC could not be saved — continuing WhatsApp…', {
-            id: toastId,
-            description: saved.error,
-          });
-        }
-      }
-
-      const resolved = resolveWhatsAppDestinations(whatsappPhone, extraWhatsappPhone);
-      if (resolved.error || resolved.destinations.length === 0) {
-        toast.error(resolved.error || 'Enter a valid customer phone number');
-        return;
-      }
-      const destinations = resolved.destinations;
-      const customerName = resolveBillCustomerDisplayName(bill.customer);
-      const customerIdFor = (to: string) =>
-        customerIdForWhatsAppDest(
-        to,
-        bill.customer?.phone,
-        bill.customer?.id || null,
-        customerAlternatePhone(bill.customer)
-      );
-
-      toast.loading('Sending WhatsApp…', { id: toastId });
-      if (requireAccept) {
-        const pair = await generateAmcAcceptPdfPair(bill, pdfOptions, signal);
-        const fanout = await sendWhatsAppToMany(
-          destinations,
-          (to, windowClosed) =>
-            sendDocumentAcceptInvite({
-              to,
-              brand,
-              docType: 'amc',
-              documentLabel: 'AMC agreement',
-              documentRef: bill.billNumber,
-              sourceKey: bill.billNumber,
-              customerId: customerIdFor(to),
-              customerName,
-              filename: pair.filename,
-              verifyCode: pair.verifyCode,
-              previewVerifyCode: pair.previewVerifyCode,
-              originalPdfBase64: pair.originalPdfBase64,
-              previewPdfBase64: pair.previewPdfBase64,
-              preferColdTemplate: windowClosed,
-              signal,
-            }),
-          undefined,
-          signal
-        );
-        if (toastIfCancelledBeforeSend(fanout.cancelled, fanout.sent, toastId)) {
-          return;
-        }
-        if (fanout.sent === 0) {
-          const err = fanout.lastError || 'Email sent, but Accept WhatsApp failed';
-          setWaDeliveryError(err);
-          reportWhatsAppPdfNotDelivered(err, toastId);
-          return;
-        }
-        if (onPersistAfterWhatsApp) {
-          await onPersistAfterWhatsApp();
-        }
-        if (fanout.sent > 1) {
-          toast.success(`Email + Accept preview sent on WhatsApp to ${fanout.sent} numbers`, {
-            id: toastId,
-          });
-        } else {
-          showAcceptPreviewSentToast(toastId, fanout.lastVia);
-        }
-        onSent?.();
-        onOpenChange(false);
-        return;
-      }
-      const pdf = await generateAmcPdfBase64ForWhatsApp(bill, pdfOptions, signal);
-      const caption = (
-        message.trim() ||
-        buildDocumentPdfWhatsAppCaption({
-          kind: 'amc',
-          brand,
-          customerName,
-        })
-      ).slice(0, 1024);
-      const fanout = await sendWhatsAppToMany(
-        destinations,
-        (to, windowClosed) =>
-          sendAdminWhatsAppDocumentWithColdFallback({
-            to,
-            pdfBase64: pdf.pdfBase64,
-            filename: pdf.filename,
-            caption,
-            customerId: customerIdFor(to),
-            source: 'documents',
-            preferColdTemplate: windowClosed,
-            signal,
-            cold: {
-              kind: 'amc',
-              brand,
-              customerName,
-            },
-          }),
-        undefined,
-        signal
-      );
-      if (toastIfCancelledBeforeSend(fanout.cancelled, fanout.sent, toastId)) {
-        return;
-      }
-
-      let waNote =
-        fanout.sent > 1
-          ? `WhatsApp PDF sent to ${fanout.sent} numbers`
-          : fanout.usedTemplate
-            ? 'WhatsApp PDF sent via template'
-            : 'WhatsApp PDF sent';
-      if (fanout.sent === 0) {
-        if (destinations.length === 1 && !isNotOnWhatsAppError(fanout.lastError)) {
-          openWhatsAppMeDeepLink(destinations[0], caption);
-          waNote = 'WhatsApp opened on phone as backup';
-        } else {
-          const err = fanout.lastError || 'Email sent, but WhatsApp failed';
-          setWaDeliveryError(err);
-          reportWhatsAppPdfNotDelivered(err, toastId);
-          return;
-        }
-      }
-
-      if (fanout.sent > 0 && fanout.lastError && fanout.sent < destinations.length) {
-        setWaDeliveryError(fanout.lastError);
-        reportWhatsAppPdfPartialDelivery({
-          sent: fanout.sent,
-          total: destinations.length,
-          lastError: fanout.lastError,
-        });
-        waNote = `PDF sent to ${fanout.sent} of ${destinations.length} numbers`;
-      }
-
-      if (onPersistAfterWhatsApp) {
-        await onPersistAfterWhatsApp();
-      }
-
-      toast.success(`Email + ${waNote}`, { id: toastId });
-      onSent?.();
-      onOpenChange(false);
-    } catch (error) {
-      if (toastIfAborted(error, toastId)) return;
-      console.error(error);
-      toast.error(error instanceof Error ? error.message : 'Could not send both', {
-        id: toastId,
-      });
-    } finally {
-      setSending(false);
-    }
-  };
-
   return (
-    <Dialog open={open} onOpenChange={(next) => {
-      if (!next && sending) sendAbortRef.current?.abort();
-      onOpenChange(next);
-    }}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         dismissible={false}
         className={forceLightThemeClass(
@@ -943,8 +547,8 @@ export default function AmcEmailSendDialog({
           </DialogTitle>
           <DialogDescription className="text-xs sm:text-sm text-violet-900/80">
             {brandLabel
-              ? `PDF · ${brandLabel} · Email, WhatsApp, or both`
-              : 'Send the AMC PDF by email, WhatsApp, or both'}
+              ? `PDF · ${brandLabel} · Email, WhatsApp, or both. Sending continues in the background.`
+              : 'Send the AMC PDF by email, WhatsApp, or both. Sending continues in the background.'}
           </DialogDescription>
         </DialogHeader>
 

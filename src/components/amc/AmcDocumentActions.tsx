@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Download, Loader2, Mail } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -12,34 +12,21 @@ import type { DocumentBrand } from '@/lib/service-brands';
 import { getValidCustomerEmail } from '@/lib/customer-email';
 import { ensureSupabaseSessionForWrite } from '@/lib/ensureSupabaseSession';
 import { downloadAmcAgreementPdf } from '@/lib/send-amc-agreement-email';
-import { generateAmcPdfBase64ForWhatsApp } from '@/lib/send-amc-whatsapp';
-import {
-  generateAmcAcceptPdfPair,
-  sendDocumentAcceptInvite,
-  showAcceptPreviewSentToast,
-} from '@/lib/documentAcceptPreview';
+import { queueAmcShare } from '@/lib/queueDocumentShare';
 import {
   openWhatsAppMeDeepLink,
   resolveBillCustomerDisplayName,
-  sendAdminWhatsAppDocumentWithColdFallback,
 } from '@/lib/sendAdminWhatsAppApi';
 import type { AMCPDFOptions } from '@/lib/amc-pdf-generator';
 import { buildDocumentPdfWhatsAppCaption } from '@/lib/document-pdf-whatsapp-caption';
-import { toastIfAborted, toastIfCancelledBeforeSend } from '@/lib/abortSend';
-import {
-  sendWhatsAppToMany,
-} from '@/lib/whatsappMultiDestSend';
 import {
   customerAlternatePhone,
-  customerIdForWhatsAppDest,
   extraWhatsAppPhoneFromCustomer,
   resolveWhatsAppDestinations,
   uniqueWhatsAppPhones,
 } from '@/lib/whatsappPhoneTarget';
 import {
   clearWhatsAppDeliveryBanner,
-  reportWhatsAppPdfNotDelivered,
-  reportWhatsAppPdfPartialDelivery,
   WhatsAppDeliveryInlineBanner,
 } from '@/components/whatsapp/WhatsAppDeliveryBanner';
 
@@ -84,7 +71,6 @@ export default function AmcDocumentActions({
   const [downloading, setDownloading] = useState(false);
   const [sendingWhatsApp, setSendingWhatsApp] = useState(false);
   const [requireAccept, setRequireAccept] = useState(false);
-  const sendAbortRef = useRef<AbortController | null>(null);
   const [waPhone, setWaPhone] = useState(() => String(bill?.customer?.phone || '').trim());
   const [extraWaPhone, setExtraWaPhone] = useState(() =>
     extraWhatsAppPhoneFromCustomer(
@@ -184,10 +170,7 @@ export default function AmcDocumentActions({
       return;
     }
     setSendingWhatsApp(true);
-    const ac = new AbortController();
-    sendAbortRef.current = ac;
-    const signal = ac.signal;
-    const toastId = toast.loading('Preparing AMC for WhatsApp…');
+    const toastId = toast.loading('Starting AMC send…');
     try {
       if (onPersistBeforeAction) {
         const sessionReady = await ensureSupabaseSessionForWrite();
@@ -201,136 +184,44 @@ export default function AmcDocumentActions({
           return;
         }
       }
-      toast.loading('Generating PDF…', { id: toastId });
       const customerName = resolveBillCustomerDisplayName(bill.customer);
-      const customerIdFor = (to: string) =>
-        customerIdForWhatsAppDest(
-          to,
-          customerPhone,
-          bill.customer?.id || null,
-          customerAlternatePhone(bill.customer)
-        );
-
-      if (requireAccept && !compact) {
-        toast.loading('Generating preview + original…', { id: toastId });
-        const pair = await generateAmcAcceptPdfPair(bill, pdfOptions, signal);
-        const fanout = await sendWhatsAppToMany(
-          destinations,
-          (to, windowClosed) =>
-            sendDocumentAcceptInvite({
-              to,
-              brand,
-              docType: 'amc',
-              documentLabel: 'AMC agreement',
-              documentRef: bill.billNumber,
-              sourceKey: bill.billNumber,
-              customerId: customerIdFor(to),
-              customerName,
-              filename: pair.filename,
-              verifyCode: pair.verifyCode,
-              previewVerifyCode: pair.previewVerifyCode,
-              originalPdfBase64: pair.originalPdfBase64,
-              previewPdfBase64: pair.previewPdfBase64,
-              preferColdTemplate: windowClosed,
-              signal,
-            }),
-          (to, windowClosed) => {
-            toast.loading(
-              windowClosed
-                ? `Sending Accept preview to ${to} (cold template)…`
-                : `Sending Accept preview to ${to}…`,
-              { id: toastId }
-            );
-          },
-          signal
-        );
-        if (toastIfCancelledBeforeSend(fanout.cancelled, fanout.sent, toastId)) {
-          return;
-        }
-        if (fanout.sent === 0) {
-          const err = fanout.lastError || 'Could not send Accept preview';
-          setWaDeliveryError(err);
-          reportWhatsAppPdfNotDelivered(err, toastId);
-          return;
-        }
-        showAcceptPreviewSentToast(toastId, fanout.lastVia);
-        onSent?.();
-        return;
-      }
-
-      const pdf = await generateAmcPdfBase64ForWhatsApp(bill, pdfOptions, signal);
+      const customerCode = String(
+        (bill.customer as { customerId?: string; customer_id?: string } | undefined)?.customerId ||
+          (bill.customer as { customer_id?: string } | undefined)?.customer_id ||
+          ''
+      ).trim();
       const caption = buildDocumentPdfWhatsAppCaption({
         kind: 'amc',
         brand,
         customerName,
       }).slice(0, 1024);
-      const fanout = await sendWhatsAppToMany(
-        destinations,
-        (to, windowClosed) =>
-          sendAdminWhatsAppDocumentWithColdFallback({
-            to,
-            pdfBase64: pdf.pdfBase64,
-            filename: pdf.filename,
-            caption,
-            customerId: customerIdFor(to),
-            source: 'documents',
-            preferColdTemplate: windowClosed,
-            signal,
-            cold: {
-              kind: 'amc',
-              brand,
-              customerName,
-            },
-          }),
-        (to, windowClosed) => {
-          toast.loading(
-            destinations.length > 1
-              ? `Sending AMC PDF to ${to}…`
-              : windowClosed
-                ? '24h window closed — sending PDF via template…'
-                : 'Sending on WhatsApp…',
-            { id: toastId }
-          );
-        },
-        signal
-      );
-      if (toastIfCancelledBeforeSend(fanout.cancelled, fanout.sent, toastId)) {
+      const queued = await queueAmcShare({
+        channel: 'whatsapp',
+        bill,
+        brand,
+        emails: [],
+        phones: destinations,
+        caption,
+        endDateIso,
+        pdfOptions,
+        customerName,
+        customerLabel: customerCode ? `${customerName} (${customerCode})` : customerName,
+        requireAccept: requireAccept && !compact,
+      });
+      if (!queued.ok) {
+        setWaDeliveryError(queued.error);
+        toast.error(queued.error, { id: toastId });
         return;
       }
-      if (fanout.sent === 0) {
-        const err = fanout.lastError || 'Could not send AMC on WhatsApp';
-        setWaDeliveryError(err);
-        reportWhatsAppPdfNotDelivered(err, toastId);
-        return;
-      }
-      if (fanout.sent < destinations.length && fanout.lastError) {
-        setWaDeliveryError(fanout.lastError);
-        reportWhatsAppPdfPartialDelivery({
-          sent: fanout.sent,
-          total: destinations.length,
-          lastError: fanout.lastError,
-        });
-      } else {
-        setWaDeliveryError(null);
-        clearWhatsAppDeliveryBanner();
-      }
-      const extra =
-        fanout.sent < destinations.length && fanout.lastError ? `. ${fanout.lastError}` : '';
-      toast.success(
-        fanout.sent > 1
-          ? `AMC PDF sent on WhatsApp to ${fanout.sent} numbers${extra}`
-          : fanout.usedTemplate
-            ? `AMC PDF sent via WhatsApp template${extra}`
-            : `AMC PDF sent on WhatsApp${extra}`,
-        { id: toastId }
-      );
+      setWaDeliveryError(null);
+      clearWhatsAppDeliveryBanner();
+      toast.success('Sending AMC in the background. You can continue.', { id: toastId });
       onSent?.();
     } catch (error) {
-      if (toastIfAborted(error, toastId)) return;
       console.error(error);
-      const err = error instanceof Error ? error.message : 'Could not send AMC on WhatsApp';
+      const err = error instanceof Error ? error.message : 'Could not start the AMC send';
       setWaDeliveryError(err);
-      reportWhatsAppPdfNotDelivered(err, toastId);
+      toast.error(err, { id: toastId });
     } finally {
       setSendingWhatsApp(false);
     }
@@ -473,16 +364,6 @@ export default function AmcDocumentActions({
             ? `WhatsApp AMC PDF (${compactPhones.length})`
             : 'WhatsApp AMC PDF'}
         </Button>
-        {sendingWhatsApp ? (
-          <Button
-            type="button"
-            variant="outline"
-            className={compact ? 'h-11 w-full justify-center rounded-xl' : 'h-10 w-full justify-center'}
-            onClick={() => sendAbortRef.current?.abort()}
-          >
-            Cancel send
-          </Button>
-        ) : null}
         {compact ? null : (
           <Button
             type="button"
