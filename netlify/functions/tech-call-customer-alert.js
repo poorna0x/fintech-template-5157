@@ -140,7 +140,10 @@ async function processOneAlert(db, opts) {
     if (missed && !catchup) {
       try {
         const { maybeSendMissedCallCallbackWhatsApp } = require('./missed-call-whatsapp-helper');
-        whatsapp = await maybeSendMissedCallCallbackWhatsApp(db, { phone });
+        whatsapp = await maybeSendMissedCallCallbackWhatsApp(db, {
+          phone,
+          customerName: localName || null,
+        });
       } catch (waErr) {
         console.warn('[tech-call-customer-alert] missed-call WhatsApp skipped', waErr?.message || waErr);
         whatsapp = { sent: false, reason: 'error' };
@@ -264,6 +267,23 @@ async function processOneAlert(db, opts) {
   // pushes were held until someone opened the app.
   const bodyText = `${customer.full_name} (${phone})${timeBit}`;
   const tag = `tech_call_${technicianId || 'admin'}_${phone}${missed ? '_missed' : ''}`;
+  // Skip WhatsApp on late catch-up — callbacks hours later are worse than silent.
+  const whatsappPromise =
+    missed && !catchup
+      ? require('./missed-call-whatsapp-helper')
+          .maybeSendMissedCallCallbackWhatsApp(db, {
+            phone,
+            customerId: customer.id || null,
+            customerName: customer.full_name,
+          })
+          .catch((waErr) => {
+            console.warn(
+              '[tech-call-customer-alert] missed-call WhatsApp skipped',
+              waErr?.message || waErr
+            );
+            return { sent: false, reason: 'error' };
+          })
+      : null;
   const res = await sendAdminMulticast(db, messaging, {
     tokens,
     notification: { title: String(title), body: bodyText },
@@ -298,21 +318,7 @@ async function processOneAlert(db, opts) {
     await pruneAdminFcmTokens(db, stale);
   }
 
-  let whatsapp = null;
-  // Skip WhatsApp on late catch-up — callbacks hours later are worse than silent.
-  if (missed && !catchup) {
-    try {
-      const { maybeSendMissedCallCallbackWhatsApp } = require('./missed-call-whatsapp-helper');
-      whatsapp = await maybeSendMissedCallCallbackWhatsApp(db, {
-        phone,
-        customerId: customer.id,
-        customerName: customer.full_name,
-      });
-    } catch (waErr) {
-      console.warn('[tech-call-customer-alert] missed-call WhatsApp skipped', waErr?.message || waErr);
-      whatsapp = { sent: false, reason: 'error' };
-    }
-  }
+  const whatsapp = whatsappPromise ? await whatsappPromise : null;
 
   return {
     found: true,

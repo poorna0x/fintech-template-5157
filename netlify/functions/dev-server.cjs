@@ -212,6 +212,19 @@ const server = http.createServer((req, res) => {
     delete require.cache[require.resolve('./whatsapp-helper')];
     delete require.cache[require.resolve('./whatsapp-outbound-run')];
     handler = loadFn('whatsapp-outbound-background');
+  } else if (req.url.startsWith('/.netlify/functions/missed-call-whatsapp-background')) {
+    delete require.cache[require.resolve('./whatsapp-helper')];
+    delete require.cache[require.resolve('./whatsapp-cold-fallback')];
+    delete require.cache[require.resolve('./missed-call-whatsapp-helper')];
+    handler = loadFn('missed-call-whatsapp-background');
+  } else if (req.url.startsWith('/.netlify/functions/tech-call-ring-alert')) {
+    delete require.cache[require.resolve('./fcm-helper')];
+    delete require.cache[require.resolve('./missed-call-whatsapp-helper')];
+    handler = loadFn('tech-call-ring-alert');
+  } else if (req.url.startsWith('/.netlify/functions/tech-call-customer-alert')) {
+    delete require.cache[require.resolve('./fcm-helper')];
+    delete require.cache[require.resolve('./missed-call-whatsapp-helper')];
+    handler = loadFn('tech-call-customer-alert');
   } else if (req.url.startsWith('/.netlify/functions/whatsapp-outbound-control')) {
     handler = loadFn('whatsapp-outbound-control');
   } else if (req.url.startsWith('/.netlify/functions/whatsapp-send')) {

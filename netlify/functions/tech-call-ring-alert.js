@@ -1,6 +1,6 @@
 // Technician phone already matched the caller in its local list. Push admins
-// immediately with that name. No customer or job lookup — hang-up still owns
-// missed-call WhatsApp and the "already on this job" skip.
+// immediately with that name. Missed calls also start the callback WhatsApp
+// here so the customer is not waiting on the later hang-up lookup.
 
 const { createClient } = require('@supabase/supabase-js');
 const {
@@ -164,5 +164,20 @@ exports.handler = async (event) => {
   });
   if (stale.length) await pruneAdminFcmTokens(db, stale);
 
-  return json(200, { sent: res.successCount || 0 });
+  let whatsapp = null;
+  if (missed) {
+    try {
+      const { queueMissedCallCallbackWhatsApp } = require('./missed-call-whatsapp-helper');
+      whatsapp = await queueMissedCallCallbackWhatsApp(db, event, {
+        token: deviceToken,
+        phone,
+        customerName: name,
+      });
+    } catch (waErr) {
+      console.warn('[tech-call-ring-alert] missed-call WhatsApp skipped', waErr?.message || waErr);
+      whatsapp = { sent: false, reason: 'error' };
+    }
+  }
+
+  return json(200, { sent: res.successCount || 0, ...(whatsapp ? { whatsapp } : {}) });
 };
