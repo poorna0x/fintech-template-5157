@@ -24,7 +24,7 @@ export type AdminPushDeepLinkPayload = {
   fromNumber?: string;
   companyPhone?: string;
   technicianId?: string;
-  /** tech_call: admin's own phone still searches; a technician's phone is push-only. */
+  /** tech_call: which phone received the customer call. */
   device?: 'admin' | 'technician';
   /** settings deep-link */
   panel?: SettingsPanelSlug;
@@ -202,15 +202,11 @@ export function parseAdminPushDeepLinkData(
   return { jobId, event: event || 'completed', completedDate };
 }
 
-/** Technician received/missed calls are a push only. Admin's own phone still searches. */
-export function isPushOnlyTechnicianCall(payload: {
-  kind?: string;
-  event?: string;
-  device?: string;
-}): boolean {
-  if (payload.kind && payload.kind !== 'tech_call') return false;
-  if (payload.event !== 'tech_call' && payload.event !== 'missed_call') return false;
-  return payload.device !== 'admin';
+/** Remember a tray alert without searching. Used when the push arrives, not when it is tapped. */
+export function rememberAdminPushArrival(
+  raw: Record<string, unknown> | null | undefined
+): void {
+  rememberAdminTechCallFromPush(raw);
 }
 
 export function deliverAdminPushDeepLink(
@@ -220,7 +216,6 @@ export function deliverAdminPushDeepLink(
   if (!parsed) return false;
   // Keep tech-call alerts on this device for Recent Accounts → Customer call alerts.
   rememberAdminTechCallFromPush(raw as Record<string, unknown>);
-  if (isPushOnlyTechnicianCall(parsed)) return true;
   // Hold until fingerprint unlock so navigation happens after the lock screen.
   if (!handler || isAdminAppLocked()) {
     pending = parsed;

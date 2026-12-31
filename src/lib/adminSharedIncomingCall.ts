@@ -40,7 +40,7 @@ export type IncomingAutoSearchRecord = {
   fromNumber?: string;
   companyPhone?: string;
   customerId?: string;
-  /** admin = this office phone. technician calls must not refill search on open. */
+  /** admin = this office phone. technician = a technician's phone. */
   device?: 'admin' | 'technician';
 };
 

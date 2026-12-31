@@ -112,6 +112,14 @@ self.addEventListener('notificationclick', (event) => {
         }
       }
       if (self.clients.openWindow) {
+        const type = String(data.type || '').trim();
+        const phone = String(data.phone || data.query || '').replace(/\D/g, '');
+        if (
+          (type === 'tech_call' || type === 'wrong_line_call' || type === 'tech_search') &&
+          phone.length >= 10
+        ) {
+          return self.clients.openWindow('/admin?search=' + phone.slice(-10));
+        }
         return self.clients.openWindow('/admin');
       }
       return undefined;

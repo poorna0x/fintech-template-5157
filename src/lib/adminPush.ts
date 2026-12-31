@@ -7,7 +7,10 @@
  */
 import { Capacitor } from '@capacitor/core';
 import { supabase } from '@/lib/supabase';
-import { deliverAdminPushDeepLink } from '@/lib/adminPushDeepLink';
+import {
+  deliverAdminPushDeepLink,
+  rememberAdminPushArrival,
+} from '@/lib/adminPushDeepLink';
 import { registrationDeviceName } from '@/lib/deviceTracker';
 import { getNativeDeviceLabel, syncDevicePrefsToNative } from '@/lib/devicePrefs';
 import {
@@ -313,6 +316,7 @@ async function attachWebForegroundListener(): Promise<void> {
         '';
       if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
         try {
+          if (type === 'tech_call') rememberAdminPushArrival(data);
           const n = new Notification(title, {
             body,
             icon: '/favicon-32x32.png',
@@ -324,8 +328,16 @@ async function attachWebForegroundListener(): Promise<void> {
             n.close();
           };
         } catch {
-          deliverAdminPushDeepLink(data);
+          // Tray failed — still wait for a tap on native; web has no shade to tap.
+          if (String(data.type || '').trim() === 'tech_call') {
+            rememberAdminPushArrival(data);
+          } else {
+            deliverAdminPushDeepLink(data);
+          }
         }
+      } else if (String(data.type || '').trim() === 'tech_call') {
+        // No notification permission: keep the alert, do not search until a tap.
+        rememberAdminPushArrival(data);
       } else {
         deliverAdminPushDeepLink(data);
       }
@@ -510,8 +522,7 @@ export async function registerAdminPushToken(): Promise<void> {
         const data = (action?.notification?.data || {}) as Record<string, unknown>;
         deliverAdminPushDeepLink(data);
       });
-      // App already open: tray still shows (native), but also toast + search chip
-      // so the admin sees context without opening the shade.
+      // App already open: tray still shows (native). Search only after a tap.
       await PushNotifications.addListener('pushNotificationReceived', (notification) => {
         const data = (notification?.data || {}) as Record<string, unknown>;
         const type = String(data.type || '').trim();
@@ -534,8 +545,11 @@ export async function registerAdminPushToken(): Promise<void> {
           else if (inbound) dismissWhatsAppTrayForPhone(inbound);
           if (isViewingWhatsAppPhone(inbound)) return;
         }
+        if (type === 'tech_call') {
+          rememberAdminPushArrival(data);
+          return;
+        }
         if (
-          type === 'tech_call' ||
           type === 'wrong_line_call' ||
           type === 'tech_search' ||
           type === 'whatsapp_inbound'
