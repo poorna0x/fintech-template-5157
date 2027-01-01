@@ -214,22 +214,22 @@
 # Redirect old pages to main site with 301 status
 [[redirects]]
   from = "/go"
-  to = "https://hydrogenro.com"
+  to = "https://hydrogenro.com/?from=qr"
   status = 301
 
 [[redirects]]
   from = "/go/"
-  to = "https://hydrogenro.com"
+  to = "https://hydrogenro.com/?from=qr"
   status = 301
 
 [[redirects]]
   from = "/go2"
-  to = "https://hydrogenro.com"
+  to = "https://hydrogenro.com/?from=qr"
   status = 301
 
 [[redirects]]
   from = "/go2/"
-  to = "https://hydrogenro.com"
+  to = "https://hydrogenro.com/?from=qr"
   status = 301
 
 [[redirects]]

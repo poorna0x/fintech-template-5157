@@ -258,6 +258,8 @@ const App = () => (
                   <Route path="/" element={<Index />} />
                   <Route path="/book" element={<Booking />} />
                   <Route path="/qr" element={<Navigate to="/book?from=qr" replace />} />
+                  <Route path="/go" element={<Navigate to="/?from=qr" replace />} />
+                  <Route path="/go2" element={<Navigate to="/?from=qr" replace />} />
                   <Route path="/admin/login" element={<Navigate to="/admin" replace />} />
                   <Route path="/admin" element={<AdminPortal />} />
                   <Route path="/admin/settings" element={<AdminPortal />} />

@@ -56,6 +56,14 @@ describe('website booking door', () => {
     expect(publicBookingVia()).toBe('qr');
   });
 
+  it('keeps an old /go homepage scan as QR after Book now', () => {
+    window.history.replaceState({}, '', '/?from=qr');
+    markPublicSiteVisit();
+    markWebsiteBookDoor();
+    window.history.replaceState({}, '', '/book');
+    expect(publicBookingVia()).toBe('qr');
+  });
+
   it('freezes the first /book classification for the tab', () => {
     expect(capturePublicBookingVia()).toBe('qr');
     markPublicSiteVisit();

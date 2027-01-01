@@ -19,13 +19,30 @@ function writeSession(key: string, value: string): void {
   }
 }
 
+function qrAlreadyMarked(): boolean {
+  return readSession(DOOR_KEY) === 'qr' || queryMarksQr();
+}
+
 /** Call this when a person taps Book on the website, before opening /book. */
 export function markWebsiteBookDoor(): void {
+  if (qrAlreadyMarked()) {
+    writeSession(DOOR_KEY, 'qr');
+    return;
+  }
   writeSession(DOOR_KEY, 'site');
+}
+
+/** Old /go stickers land on the homepage with from=qr. Keep that mark for this tab. */
+export function markQrBookDoor(): void {
+  writeSession(DOOR_KEY, 'qr');
 }
 
 /** Any public page other than /book means this session started on the website. */
 export function markPublicSiteVisit(): void {
+  if (qrAlreadyMarked()) {
+    writeSession(DOOR_KEY, 'qr');
+    return;
+  }
   writeSession(SITE_VISIT_KEY, '1');
 }
 
